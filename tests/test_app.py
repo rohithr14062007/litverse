@@ -416,6 +416,9 @@ class LitVerseAppTests(unittest.TestCase):
         admin_page = self.client.get("/admin")
         self.assertEqual(admin_page.status_code, 200)
         self.assertIn(b"Alice Ink", admin_page.data)
+        self.assertNotIn(b'href="/discover"', admin_page.data)
+        self.assertNotIn(b'href="/my-library"', admin_page.data)
+        self.assertNotIn(b'href="/creator-hub"', admin_page.data)
 
         admin_csrf2 = self._extract_csrf(admin_page.data)
         self.client.post(
