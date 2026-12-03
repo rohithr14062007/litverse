@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Litverse" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}" />
+    <title>{{ book['title'] }} | Litverse</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='12') }}" />
+    <script defer src="{{ url_for('static', filename='script.js', v='12') }}"></script>
+  </head>
+  <body class="details-page-body">
+    <div class="page-shell detail-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <div class="brand-mark">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"></path>
+              <path d="M6.5 6H20"></path>
+              <path d="M6.5 10H20"></path>
+            </svg>
+          </div>
+          <div>
+            <p class="eyebrow">Book information</p>
+            <h1>{{ book['title'] }}</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="primary-button small install-app-btn" id="install-app-btn" onclick="triggerAppInstall()">📲 Download App</button>
+          <a href="{{ url_for('home') }}" class="ghost-button small">Back to books</a>
+          {% if logged_in %}
+            <a href="{{ url_for('logout') }}" class="ghost-button small">Log out</a>
+          {% endif %}
+        </div>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <main class="detail-panel">
+        <div class="detail-card">
+          <div class="book-details-hero">
+            <div class="book-details-cover book-cover-frame detail-cover-frame">
+              {% if book['has_cover'] %}
+                <img src="{{ url_for('book_cover', book_id=book['id']) }}" alt="{{ book['title'] }} cover" class="book-cover-img" />
+              {% else %}
+                <div class="book-cover-art cover-theme-{{ (book['id'] or 0) % 5 }}">
+                  <span class="cover-spine"></span>
+                  <span class="cover-edition">{{ book['category_name'] or 'General' }}</span>
+                  <strong class="cover-title">{{ book['title'] }}</strong>
+                  <span class="cover-author">{{ book['author'] or 'Unknown Author' }}</span>
+                </div>
+              {% endif %}
+            </div>
+            <div class="detail-hero-info" style="flex: 1; min-width: 0;">
+              <div class="detail-meta-row">
+                <div class="card-badges">
+                  <span class="tag">{{ book['category_name'] or 'General' }}</span>
+                  {% if book['avg_rating'] and book['avg_rating'] > 0 %}
+                    <span class="rating-badge">⭐ {{ book['avg_rating'] }} / 5.0 ({{ book['review_count'] }} {{ 'review' if book['review_count'] == 1 else 'reviews' }})</span>
+                  {% endif %}
+                  <span class="dl-badge">📥 {{ book['download_count'] or 0 }} downloads</span>
+                </div>
+                <span class="section-badge">Uploaded {{ book['uploaded_at'][:10] if book['uploaded_at'] else '—' }}</span>
+              </div>
+
+              <h2>{{ book['title'] }}</h2>
+
+              <div class="detail-info-grid">
+                <div>
+                  <p class="detail-label">Author</p>
+                  <p class="detail-value">{{ book['author'] or 'Unknown Author' }}</p>
+                </div>
+                <div>
+                  <p class="detail-label">Category</p>
+                  <p class="detail-value">{{ book['category_name'] or 'General' }}</p>
+                </div>
+                <div>
+                  <p class="detail-label">Uploaded by</p>
+                  <p class="detail-value">{{ book['uploader'] or 'admin' }}</p>
+                </div>
+                <div>
+                  <p class="detail-label">File</p>
+                  <p class="detail-value">{{ book['original_name'] }}</p>
+                </div>
+              </div>
+
+              <div class="detail-description">
+                <p class="detail-label">Description</p>
+                <p>{{ book['description'] or 'No description available for this book.' }}</p>
+              </div>
+
+              <div class="detail-actions">
+                <button type="button" class="ghost-button preview-trigger" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}">👁️ Preview Book</button>
+                <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button" download>📥 Download Book</a>
+                <button type="button" class="ghost-button share-book-btn" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}">🔗 Share</button>
+                <a href="{{ url_for('home') }}" class="secondary-button">Back to Library</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- About Author Section -->
+        <div class="detail-card" style="margin-top: 24px;">
+          <h2>✍️ About the Author</h2>
+          <div class="author-card-top" style="margin-bottom: 12px;">
+            <span class="profile-avatar-sm">{{ (book['author'] or 'UA')[:2]|upper }}</span>
+            <div>
+              <h3 style="margin: 0; font-family: var(--font-serif);">{{ book['author'] or 'Unknown Author' }}</h3>
+              <p class="author-meta-line" style="margin: 2px 0 0;">Author of {{ book['title'] }}</p>
+            </div>
+          </div>
+          <p class="author-bio-text" style="margin-bottom: 0;">
+            {{ book['about_author'] or ((book['author'] or 'This author') ~ ' has contributed "' ~ book['title'] ~ '" to the Litverse Digital Library collection.') }}
+          </p>
+          {% if author_books %}
+            <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--stroke);">
+              <p class="detail-label" style="margin-bottom: 10px;">More Books by {{ book['author'] }}</p>
+              <div class="author-books-chips">
+                {% for ab in author_books %}
+                  <a href="{{ url_for('book_details', book_id=ab['id']) }}" class="author-book-chip">📖 {{ ab['title'] }}</a>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+        </div>
+
+        <!-- Rating & Reviews Section -->
+        <div class="detail-card reviews-card" style="margin-top: 24px;">
+          <h2>Student Reviews & Ratings</h2>
+          {% if logged_in %}
+            <form method="post" action="{{ url_for('submit_review', book_id=book['id']) }}" class="stacked-form" style="margin-bottom: 28px;">
+              <label>
+                <span>Your Rating</span>
+                <div class="star-rating-picker">
+                  <input type="radio" id="star5" name="rating" value="5" checked /><label for="star5">★</label>
+                  <input type="radio" id="star4" name="rating" value="4" /><label for="star4">★</label>
+                  <input type="radio" id="star3" name="rating" value="3" /><label for="star3">★</label>
+                  <input type="radio" id="star2" name="rating" value="2" /><label for="star2">★</label>
+                  <input type="radio" id="star1" name="rating" value="1" /><label for="star1">★</label>
+                </div>
+              </label>
+              <label>
+                <span>Your Review</span>
+                <textarea name="comment" rows="3" placeholder="Share your thoughts about this book..." required></textarea>
+              </label>
+              <button type="submit" class="primary-button small">Submit Review</button>
+            </form>
+          {% else %}
+            <p class="empty-state">Please <a href="{{ url_for('home') }}">log in</a> to submit a review.</p>
+          {% endif %}
+
+          <div class="reviews-list">
+            {% for rev in reviews %}
+              <div class="review-item">
+                <div class="review-header">
+                  <strong>{{ rev['user_name'] or 'Student' }}</strong>
+                  <span class="review-stars">
+                    {% for i in range(1, 6) %}
+                      <span class="star {% if i <= rev['rating'] %}filled{% endif %}">★</span>
+                    {% endfor %}
+                  </span>
+                </div>
+                <p class="review-comment">{{ rev['comment'] }}</p>
+                <small class="review-date">{{ rev['created_at'][:10] if rev['created_at'] else '' }}</small>
+              </div>
+            {% else %}
+              <p class="empty-state">No reviews submitted yet. Be the first to review this book!</p>
+            {% endfor %}
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Preview Modal -->
+    <div id="preview-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-box preview-modal-box">
+        <div class="modal-header">
+          <h3 id="modal-title">Book Preview</h3>
+          <div class="modal-header-actions">
+            <a id="preview-newtab-btn" href="#" target="_blank" class="ghost-button small">↗ Open in Tab</a>
+            <button type="button" class="modal-close" id="close-preview-modal" aria-label="Close modal">&times;</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <iframe id="preview-frame" src="" title="Document Preview"></iframe>
+        </div>
+      </div>
+    </div>
+{% include '_install_modal.html' %}
+  </body>
+</html>

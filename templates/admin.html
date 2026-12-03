@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Litverse" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}" />
+    <title>Admin Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='9') }}" />
+    <script defer src="{{ url_for('static', filename='script.js', v='9') }}"></script>
+  </head>
+  <body>
+    <div class="page-shell admin-shell">
+      <header class="topbar">
+        <div class="brand-group" style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+          <div class="brand-block">
+            <div class="brand-mark">A</div>
+            <div>
+              <p class="eyebrow">Control panel</p>
+              <h1>Admin Dashboard</h1>
+            </div>
+          </div>
+          <a href="{{ url_for('settings_page') }}" class="profile-pill-link is-admin" title="View Admin Profile & Settings">
+            <span class="mini-avatar admin">{{ ((current_user['name'] if current_user and current_user['name'] else 'Admin')[:2])|upper }}</span>
+            <span>{{ current_user['name'] if (current_user and current_user['name']) else 'Administrator' }}</span>
+            <small>Admin</small>
+          </a>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="primary-button small install-app-btn" id="install-app-btn" onclick="triggerAppInstall()">📲 Download App</button>
+          <button type="button" class="ghost-button small theme-toggle-btn" id="theme-toggle" aria-label="Toggle theme">🌙 Dark</button>
+          <a href="{{ url_for('settings_page') }}" class="ghost-button small icon-only-btn" title="Settings">⚙️</a>
+          <a href="{{ url_for('recent_activity_page') }}" class="ghost-button small">⚡ Recent Activity</a>
+          <a href="{{ url_for('logout') }}" class="ghost-button small">Log out</a>
+        </div>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <main class="admin-main">
+        <section class="stats-grid">
+          <div class="stat-card">
+            <span>Total Users</span>
+            <strong>{{ stats['total_users'] }}</strong>
+          </div>
+          <div class="stat-card">
+            <span>Total Books</span>
+            <strong>{{ stats['total_books'] }}</strong>
+          </div>
+          <div class="stat-card">
+            <span>Total Categories</span>
+            <strong>{{ stats['total_categories'] }}</strong>
+          </div>
+          <div class="stat-card">
+            <span>Total Downloads</span>
+            <strong>{{ stats['total_downloads'] }}</strong>
+          </div>
+          <div class="stat-card">
+            <span>Total Reviews</span>
+            <strong>{{ stats['total_reviews'] }}</strong>
+          </div>
+          <div class="stat-card">
+            <span>Book Requests</span>
+            <strong>{{ stats['pending_requests'] }}</strong>
+          </div>
+        </section>
+
+        <nav class="admin-tabs" aria-label="Admin sections">
+          <button type="button" class="admin-tab active" data-target="inventory-tab">Book Inventory</button>
+          <button type="button" class="admin-tab" data-target="upload-tab">Upload</button>
+          <button type="button" class="admin-tab" data-target="categories-tab">Categories</button>
+          <button type="button" class="admin-tab" data-target="requests-tab">Requests ({{ stats['pending_requests'] }})</button>
+          <button type="button" class="admin-tab" data-target="notices-tab">Notice Board</button>
+          <button type="button" class="admin-tab" data-target="students-tab">Student Details</button>
+          <button type="button" class="admin-tab" data-target="users-tab">Users</button>
+          <button type="button" class="admin-tab" data-target="reviews-tab">Reviews &amp; Ratings</button>
+        </nav>
+
+        <section id="inventory-tab" class="admin-panel active">
+          <div class="panel-inner">
+            <div class="section-header admin-header">
+              <h2>Book Inventory</h2>
+            </div>
+
+            {% if books %}
+              <div class="table-wrap">
+                <table class="student-table book-table">
+                  <thead>
+                    <tr>
+                      <th>Title</th>
+                      <th>Author</th>
+                      <th>Category</th>
+                      <th>Description</th>
+                      <th>Uploaded</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for book in books %}
+                      <tr>
+                        <td>{{ book['title'] }}</td>
+                        <td>{{ book['author'] or 'Unknown Author' }}</td>
+                        <td>{{ book['category_name'] or 'General' }}</td>
+                        <td><span class="book-desc-cell" title="{{ book['description'] or 'No description available.' }}">{{ book['description'] or 'No description available.' }}</span></td>
+                        <td>{{ book['uploaded_at'][:10] if book['uploaded_at'] else '—' }}</td>
+                        <td>
+                          <div class="button-row compact-actions">
+                            <button type="button" class="ghost-button small edit-book-trigger" data-book-id="{{ book['id'] }}" data-title="{{ book['title'] }}" data-author="{{ book['author'] }}" data-about-author="{{ book['about_author'] or '' }}" data-category-id="{{ book['category_id'] }}" data-description="{{ book['description'] }}">Edit</button>
+                            <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button small" download>Download</a>
+                            <form method="post" action="{{ url_for('delete_book', book_id=book['id']) }}" onsubmit="return confirm('Delete this book?');">
+                              <button type="submit" class="secondary-button small danger">Delete</button>
+                            </form>
+                          </div>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}
+              <p class="empty-state">No uploaded books yet.</p>
+            {% endif %}
+          </div>
+        </section>
+
+        <section id="upload-tab" class="admin-panel">
+          <div class="panel-inner">
+            <h2>Upload New Books</h2>
+            <form method="post" action="{{ url_for('upload_file') }}" enctype="multipart/form-data" class="stacked-form">
+              <label>
+                <span>Book Title</span>
+                <input type="text" name="title" placeholder="Enter book title" required />
+              </label>
+              <label>
+                <span>Author</span>
+                <input type="text" name="author" placeholder="Enter author name" />
+              </label>
+              <label>
+                <span>About Author (Optional)</span>
+                <textarea name="about_author" rows="2" placeholder="Short biography or background about the author..."></textarea>
+              </label>
+              <label>
+                <span>Category</span>
+                <select name="category_id">
+                  {% for category in categories %}
+                    <option value="{{ category['id'] }}">{{ category['name'] }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                <span>Description</span>
+                <textarea name="description" rows="4" placeholder="Optional short description"></textarea>
+              </label>
+              <label>
+                <span>Choose Book File (PDF / eBook)</span>
+                <input type="file" name="file" required />
+              </label>
+              <label>
+                <span>Book Cover Image (Optional - PNG / JPG / WEBP)</span>
+                <input type="file" name="cover" accept="image/png,image/jpeg,image/webp,image/gif" />
+              </label>
+              <button type="submit" class="primary-button">Upload</button>
+            </form>
+          </div>
+        </section>
+
+        <section id="requests-tab" class="admin-panel">
+          <div class="panel-inner">
+            <div class="section-header">
+              <h2>Student Book Requests</h2>
+              <span class="section-badge">{{ book_requests|length }} total</span>
+            </div>
+            {% if book_requests %}
+              <div class="table-wrap">
+                <table class="student-table">
+                  <thead>
+                    <tr>
+                      <th>Requested Book</th>
+                      <th>Author</th>
+                      <th>Requested By</th>
+                      <th>Notes</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for req in book_requests %}
+                      <tr>
+                        <td><strong>{{ req['title'] }}</strong><br /><small style="color: var(--muted);">{{ req['category_name'] or 'Others' }}</small></td>
+                        <td>{{ req['author'] or 'Any' }}</td>
+                        <td>{{ req['requester'] or 'Student' }}</td>
+                        <td>{{ req['notes'] or '—' }}</td>
+                        <td><span class="request-status-badge status-{{ req['status'] or 'pending' }}">{{ (req['status'] or 'pending')|title }}</span></td>
+                        <td>
+                          <div class="button-row compact-actions">
+                            <form method="post" action="{{ url_for('admin_update_request_status', req_id=req['id']) }}">
+                              <input type="hidden" name="status" value="fulfilled" />
+                              <button type="submit" class="primary-button small">✓ Fulfilled</button>
+                            </form>
+                            <form method="post" action="{{ url_for('admin_update_request_status', req_id=req['id']) }}">
+                              <input type="hidden" name="status" value="dismissed" />
+                              <button type="submit" class="ghost-button small">Dismiss</button>
+                            </form>
+                            <form method="post" action="{{ url_for('admin_update_request_status', req_id=req['id']) }}" onsubmit="return confirm('Delete this request?');">
+                              <input type="hidden" name="status" value="delete" />
+                              <button type="submit" class="secondary-button small danger">Delete</button>
+                            </form>
+                          </div>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}
+              <p class="empty-state">No student book requests yet.</p>
+            {% endif %}
+          </div>
+        </section>
+
+        <section id="notices-tab" class="admin-panel">
+          <div class="panel-inner">
+            <h2>Library Notice Board</h2>
+            <form method="post" action="{{ url_for('admin_create_announcement') }}" class="stacked-form" style="margin-bottom: 26px;">
+              <div class="details-grid">
+                <label>
+                  <span>Announcement Title *</span>
+                  <input type="text" name="title" placeholder="e.g., Semester Exam Guides Added!" required />
+                </label>
+                <label>
+                  <span>Badge Type</span>
+                  <select name="badge">
+                    <option value="Notice">Notice</option>
+                    <option value="New Arrival">New Arrival</option>
+                    <option value="Important">Important</option>
+                  </select>
+                </label>
+              </div>
+              <label>
+                <span>Message *</span>
+                <textarea name="message" rows="3" placeholder="Write announcement details shown to all visitors and students..." required></textarea>
+              </label>
+              <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                <input type="checkbox" name="is_pinned" checked style="width: auto;" />
+                <span>Pin notice to top of home page</span>
+              </label>
+              <button type="submit" class="primary-button">📢 Post Announcement</button>
+            </form>
+
+            <h3 style="margin-bottom: 12px;">Active Announcements</h3>
+            {% if announcements %}
+              <div class="admin-list">
+                {% for ann in announcements %}
+                  <div class="admin-item compact">
+                    <div>
+                      <span class="notice-badge badge-{{ (ann['badge'] or 'Notice')|slugify }}">{{ ann['badge'] or 'Notice' }}</span>
+                      <h3 style="margin-top: 6px;">{{ ann['title'] }}</h3>
+                      <p>{{ ann['message'] }}</p>
+                    </div>
+                    <form method="post" action="{{ url_for('admin_delete_announcement', ann_id=ann['id']) }}" onsubmit="return confirm('Delete this announcement?');">
+                      <button type="submit" class="secondary-button small danger">Delete</button>
+                    </form>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="empty-state">No announcements posted yet.</p>
+            {% endif %}
+          </div>
+        </section>
+
+        <section id="categories-tab" class="admin-panel">
+          <div class="panel-inner">
+            <h2>Category Management</h2>
+            <form method="post" action="{{ url_for('add_category') }}" class="stacked-form inline-form" style="margin-bottom: 24px;">
+              <input type="text" name="name" placeholder="Enter new category name" required style="max-width: 300px;" />
+              <button type="submit" class="primary-button small">+ Add Category</button>
+            </form>
+
+            <div class="table-wrap">
+              <table class="student-table">
+                <thead>
+                  <tr>
+                    <th>Category Name</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for cat in categories %}
+                    <tr>
+                      <td><strong>{{ cat['name'] }}</strong></td>
+                      <td>
+                        <form method="post" action="{{ url_for('delete_category', category_id=cat['id']) }}" onsubmit="return confirm('Delete category {{ cat['name'] }}?');">
+                          <button type="submit" class="secondary-button small danger">Delete</button>
+                        </form>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="students-tab" class="admin-panel">
+          <div class="panel-inner">
+            <div class="section-header">
+              <h2>Visitor Profiles &amp; Digital Passes</h2>
+              <a href="{{ url_for('export_students') }}" class="secondary-button small">📥 Export Visitors CSV</a>
+            </div>
+            {% if student_entries %}
+              <div class="table-wrap">
+                <table class="student-table">
+                  <thead>
+                    <tr>
+                      <th>Visitor</th>
+                      <th>Username</th>
+                      <th>Email</th>
+                      <th>Contact</th>
+                      <th>Institution</th>
+                      <th>Pass ID</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for entry in student_entries %}
+                      <tr>
+                        <td>
+                          <div style="display: flex; align-items: center; gap: 10px;">
+                            <span class="mini-avatar">{{ (entry['name'] or 'VS')[:2]|upper }}</span>
+                            <strong>{{ entry['name'] }}</strong>
+                          </div>
+                        </td>
+                        <td>@{{ entry['username'] }}</td>
+                        <td>{{ entry['email'] or '—' }}</td>
+                        <td>{{ entry['phone'] or '—' }}</td>
+                        <td>{{ entry['institution'] or '—' }}</td>
+                        <td><span class="section-badge">#{{ entry['student_id'] or '—' }}</span></td>
+                        <td>
+                          <button type="button" class="ghost-button small" onclick="openIdCardModal('{{ entry['name'] }}', '{{ entry['student_id'] }}', '{{ entry['institution'] }}', '{{ entry['phone'] }}')">🪪 View Pass</button>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}
+              <p class="empty-state">No visitor profiles submitted yet.</p>
+            {% endif %}
+          </div>
+        </section>
+
+        <section id="users-tab" class="admin-panel">
+          <div class="panel-inner">
+            <div class="section-header" style="flex-wrap: wrap; gap: 10px;">
+              <h2>Account Directory (Admin &amp; Visitors)</h2>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                {% set non_admin_count = users | rejectattr('is_admin') | list | length %}
+                {% if non_admin_count > 0 %}
+                  <form method="post" action="{{ url_for('admin_remove_other_users') }}" onsubmit="return confirm('Remove all {{ non_admin_count }} non-admin user(s) and their visitor entries, reviews, and downloads? Only Admin will remain.');">
+                    <button type="submit" class="secondary-button small danger">🗑️ Remove All Other Users ({{ non_admin_count }})</button>
+                  </form>
+                {% endif %}
+                <a href="{{ url_for('export_users') }}" class="secondary-button small">📥 Export User Details CSV</a>
+              </div>
+            </div>
+            <div class="admin-list">
+              {% for user in users %}
+                {% set uname = user['name'] or user['username'] or 'Member' %}
+                <div class="admin-item compact profile-directory-card">
+                  <div style="display: flex; align-items: center; gap: 14px;">
+                    <span class="profile-avatar-sm {% if user['is_admin'] %}admin{% endif %}">{{ uname[:2]|upper }}</span>
+                    <div>
+                      <h3 style="margin-bottom: 2px;">{{ uname }} <small style="font-weight: 500; color: var(--muted);">(@{{ user['username'] }})</small></h3>
+                      <p>{{ user['email'] }}{% if user['phone'] %} • {{ user['phone'] }}{% endif %}{% if user['created_at'] %} • Joined {{ user['created_at'][:10] }}{% endif %}</p>
+                    </div>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <span class="role-badge {% if user['is_admin'] %}admin{% else %}user{% endif %}">
+                      {{ '🛡️ Administrator' if user['is_admin'] else ('🎓 Student' if user['role'] == 'student' else '🪪 Visitor') }}
+                    </span>
+                    {% if not user['is_admin'] and user['username']|lower != 'admin' %}
+                      <form method="post" action="{{ url_for('admin_delete_user', user_id=user['id']) }}" onsubmit="return confirm('Remove user {{ user['username'] }}?');">
+                        <button type="submit" class="secondary-button small danger">Remove</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        </section>
+
+        <section id="reviews-tab" class="admin-panel">
+          <div class="panel-inner">
+            <div class="section-header">
+              <h2>User Reviews & Ratings</h2>
+            </div>
+            {% if all_reviews %}
+              <div class="table-wrap">
+                <table class="student-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Book Title</th>
+                      <th>Rating</th>
+                      <th>Review Comment</th>
+                      <th>Date</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for r in all_reviews %}
+                      <tr>
+                        <td><strong>{{ r['user_name'] }}</strong></td>
+                        <td>{{ r['book_title'] }}</td>
+                        <td><span class="rating-badge">⭐ {{ r['rating'] }}/5</span></td>
+                        <td>{{ r['comment'] or 'No written review' }}</td>
+                        <td>{{ r['created_at'][:10] if r['created_at'] else '—' }}</td>
+                        <td>
+                          <form method="post" action="{{ url_for('admin_delete_review', review_id=r['id']) }}" onsubmit="return confirm('Delete this review?');">
+                            <button type="submit" class="secondary-button small danger">Delete</button>
+                          </form>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}
+              <p class="empty-state">No user reviews or ratings submitted yet.</p>
+            {% endif %}
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Edit Book Modal -->
+    <div id="edit-book-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h3 id="edit-modal-title">Edit Book Details</h3>
+          <button type="button" class="modal-close" id="close-edit-modal" aria-label="Close modal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <form id="edit-book-form" method="post" action="" enctype="multipart/form-data" class="stacked-form">
+            <label>
+              <span>Title</span>
+              <input type="text" id="edit-book-title" name="title" required />
+            </label>
+            <label>
+              <span>Author</span>
+              <input type="text" id="edit-book-author" name="author" />
+            </label>
+            <label>
+              <span>About Author (Optional)</span>
+              <textarea id="edit-book-about-author" name="about_author" rows="2" placeholder="Short biography about the author..."></textarea>
+            </label>
+            <label>
+              <span>Category</span>
+              <select id="edit-book-category" name="category_id">
+                {% for category in categories %}
+                  <option value="{{ category['id'] }}">{{ category['name'] }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              <span>Description</span>
+              <textarea id="edit-book-description" name="description" rows="4"></textarea>
+            </label>
+            <label>
+              <span>Replace / Upload Cover Image (Optional)</span>
+              <input type="file" name="cover" accept="image/png,image/jpeg,image/webp,image/gif" />
+            </label>
+            <button type="submit" class="primary-button">Save Changes</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+{% include '_idcard_modal.html' %}
+
+    <!-- Recent Activity Modal -->
+    <div id="activity-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-box" style="max-width: 600px;">
+        <div class="modal-header">
+          <h3>⚡ Recent Library Activity</h3>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <a href="{{ url_for('export_downloads') }}" class="secondary-button small">📥 Export Downloads CSV</a>
+            <button type="button" class="modal-close" onclick="closeActivityModal()">&times;</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          {% if recent_activity %}
+            <div class="activity-list">
+              {% for item in recent_activity %}
+                <div class="activity-item">
+                  <span class="activity-kind {{ item['kind'] }}">{{ item['kind']|title }}</span>
+                  <div>
+                    <h3>{{ item['label'] }}</h3>
+                    <p>{{ item['created_at'] }}</p>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="empty-state">No recent activity recorded yet.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+{% include '_install_modal.html' %}
+  </body>
+</html>

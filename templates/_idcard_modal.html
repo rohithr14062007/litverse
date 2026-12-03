@@ -1,0 +1,39 @@
+    <!-- Standard Digital Library Visitor / Member ID Card Modal -->
+    <div id="idcard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" onclick="if (event.target === this) closeIdCardModal()">
+      <div class="modal-box idcard-modal-box">
+        <div class="modal-header">
+          <h3>🪪 Digital Library Visitor Pass</h3>
+          <button type="button" class="modal-close" onclick="closeIdCardModal()">&times;</button>
+        </div>
+        <div class="modal-body idcard-modal-body">
+          <div class="id-card-preview" id="id-card-printable">
+            <div class="id-card-header">
+              <div class="id-card-logo">LV</div>
+              <div>
+                <h4>LITVERSE</h4>
+                <p>OFFICIAL DIGITAL LIBRARY MEMBER PASS</p>
+              </div>
+              <span class="id-pass-verified">VERIFIED</span>
+            </div>
+            <div class="id-card-body">
+              <div class="id-photo-placeholder" id="card-avatar-initials">LV</div>
+              <div class="id-card-details">
+                <p class="id-name" id="card-student-name">Visitor Name</p>
+                <p class="id-no-badge">Member ID: <strong id="card-student-no">000000</strong></p>
+                <p><strong>Institution:</strong> <span id="card-institution">Litverse Digital Library</span></p>
+                <p><strong>Contact:</strong> <span id="card-phone">—</span></p>
+                <p><strong>Access Tier:</strong> <span class="tag-status">Standard Digital Access</span></p>
+              </div>
+            </div>
+            <div class="id-card-footer">
+              <div class="id-barcode-bars" aria-hidden="true"></div>
+              <p>Authorized Digital Pass • Valid 2026–2027 • Litverse</p>
+            </div>
+          </div>
+          <div class="idcard-actions">
+            <button type="button" class="primary-button" onclick="window.print()">🖨️ Print / Save Pass</button>
+            <button type="button" class="secondary-button" onclick="closeIdCardModal()">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>

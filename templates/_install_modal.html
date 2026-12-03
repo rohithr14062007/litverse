@@ -1,0 +1,34 @@
+    <!-- Download / Install App Modal -->
+    <div id="install-app-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="install-modal-title" onclick="if (event.target === this) closeInstallAppModal()">
+      <div class="modal-box" style="max-width: 480px; text-align: center;">
+        <div class="modal-header" style="justify-content: center; position: relative;">
+          <h3 id="install-modal-title">📲 Install Litverse App</h3>
+          <button type="button" class="modal-close" onclick="closeInstallAppModal()" style="position: absolute; right: 16px;">&times;</button>
+        </div>
+        <div class="modal-body" style="padding: 20px 16px;">
+          <div style="font-size: 3rem; margin-bottom: 12px;">📱</div>
+          <h4 style="font-size: 1.15rem; margin-bottom: 8px; color: var(--text);">Install on your Phone or PC</h4>
+          <p style="font-size: 0.9rem; color: var(--muted); margin-bottom: 16px;">Add Litverse to your home screen to launch full-screen like a native app!</p>
+
+          <div id="native-install-action" style="display: none; margin-bottom: 16px;">
+            <button type="button" class="primary-button install-app-btn" onclick="triggerNativeInstallFromModal()" style="width: 100%;">⚡ Install App Now</button>
+          </div>
+          
+          <div style="background: rgba(148, 163, 184, 0.08); padding: 14px; border-radius: 14px; text-align: left; margin-bottom: 16px; font-size: 0.88rem; line-height: 1.55;">
+            <p style="font-weight: 600; margin: 0 0 4px; color: var(--accent);">🤖 Android (Google Chrome):</p>
+            <p style="margin: 0 0 10px 8px;">Tap <strong>3 Dots (⋮)</strong> top-right &rarr; Select <strong>"Add to Home screen"</strong> &rarr; <strong>"Install"</strong>.</p>
+            
+            <p style="font-weight: 600; margin: 0 0 4px; color: var(--accent);">🍏 iPhone (Safari):</p>
+            <p style="margin: 0 0 10px 8px;">Tap <strong>Share (⎋)</strong> button &rarr; Scroll down &amp; tap <strong>"Add to Home Screen"</strong>.</p>
+
+            <p style="font-weight: 600; margin: 0 0 4px; color: var(--accent);">💻 Laptop / PC (Chrome / Edge):</p>
+            <p style="margin: 0 0 10px 8px;">Click the <strong>Install icon (⊕ / 📥)</strong> on the right side of your address bar.</p>
+
+            <p style="font-weight: 600; margin: 0 0 4px; color: #f59e0b;">💬 Opened from WhatsApp / Instagram?</p>
+            <p style="margin: 0 0 0 8px;">Tap <strong>⋮</strong> &rarr; <strong>"Open in Chrome / Safari"</strong> first, then install!</p>
+          </div>
+          
+          <button type="button" class="primary-button" onclick="closeInstallAppModal()" style="width: 100%;">Got it!</button>
+        </div>
+      </div>
+    </div>
