@@ -2293,6 +2293,30 @@ body.light-theme .lv-navbar {
   font-size: clamp(1.5rem, 2.5vw, 2.15rem);
 }
 
+.admin-shell .lv-page-header {
+  padding: 12px 18px;
+  margin-bottom: 14px;
+  align-items: center;
+  border-radius: 14px;
+  gap: 12px;
+}
+
+.admin-shell .lv-page-header .hero-badge {
+  padding: 3px 10px;
+  font-size: 0.68rem;
+  margin-bottom: 2px;
+}
+
+.admin-shell .lv-page-header h1 {
+  margin: 4px 0 2px;
+  font-size: 1.32rem;
+}
+
+.admin-shell .lv-page-header .meta {
+  font-size: 0.8rem;
+  margin: 0;
+}
+
 .lv-notice-strip {
   display: flex;
   flex-wrap: wrap;
