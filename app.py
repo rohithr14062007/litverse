@@ -1611,7 +1611,10 @@ def _book_metadata_from_form():
     pub_year = request.form.get("publication_year", type=int)
     page_count = request.form.get("page_count", type=int)
     subcategory_id = request.form.get("subcategory_id", type=int) or None
-    allow_download = request.form.get("allow_download", "on") in {"on", "true", "1", "yes"}
+    if request.form.get("has_allow_download_field") == "1":
+        allow_download = request.form.get("allow_download") in {"on", "true", "1", "yes"}
+    else:
+        allow_download = request.form.get("allow_download", "on") in {"on", "true", "1", "yes"}
     is_editors_pick = request.form.get("is_editors_pick") in {"on", "true", "1", "yes"}
     is_award_winner = request.form.get("is_award_winner") in {"on", "true", "1", "yes"}
 
@@ -1897,6 +1900,16 @@ def admin_dashboard():
         "pending_books": len(pending_books),
     }
 
+    needs_schema_migration = False
+    if supabase:
+        for check_tbl in ("subcategories", "creator_applications", "content_reports"):
+            try:
+                supabase.table(check_tbl).select("id").limit(1).execute()
+            except Exception as exc:
+                if is_missing_table_or_col_error(exc):
+                    needs_schema_migration = True
+                    break
+
     return render_template(
         "admin.html",
         books=all_books,
@@ -1917,6 +1930,7 @@ def admin_dashboard():
         all_reviews=get_all_reviews(),
         book_requests=book_requests,
         announcements=announcements,
+        needs_schema_migration=needs_schema_migration,
     )
 
 
@@ -2492,10 +2506,19 @@ def export_students():
     entries = get_student_entries()
     si = io.StringIO()
     cw = csv.writer(si)
-    cw.writerow(["ID", "Name", "Student No", "Branch", "Year", "Phone1", "Phone2", "Emergency", "Address", "Pincode", "Created At"])
+    cw.writerow(["ID", "Name", "Username", "Email", "Phone", "Institution", "Pass ID", "Role"])
     for e in entries:
-        cw.writerow([e.get("id"), e.get("name"), e.get("student_no"), e.get("branch"), e.get("year"), e.get("phone1"), e.get("phone2"), e.get("emergency_contact"), e.get("address"), e.get("pincode"), e.get("created_at")])
-    return send_file(io.BytesIO(si.getvalue().encode("utf-8")), mimetype="text/csv", as_attachment=True, download_name="student_visitors.csv")
+        cw.writerow([
+            e.get("id"),
+            e.get("name"),
+            e.get("username"),
+            e.get("email"),
+            e.get("phone"),
+            e.get("institution"),
+            e.get("student_id"),
+            e.get("role"),
+        ])
+    return send_file(io.BytesIO(si.getvalue().encode("utf-8")), mimetype="text/csv", as_attachment=True, download_name="litverse_passes.csv")
 
 
 @app.route("/admin/export/downloads")
@@ -2507,9 +2530,16 @@ def export_downloads():
     history = get_download_history()
     si = io.StringIO()
     cw = csv.writer(si)
-    cw.writerow(["ID", "Book Title", "User", "Downloaded At"])
+    cw.writerow(["ID", "Book Title", "Author", "Category", "User", "Downloaded At"])
     for d in history:
-        cw.writerow([d.get("id"), d.get("book_title"), d.get("user_name"), d.get("downloaded_at")])
+        cw.writerow([
+            d.get("id"),
+            d.get("book_title"),
+            d.get("author"),
+            d.get("category_name"),
+            d.get("username"),
+            d.get("downloaded_at"),
+        ])
     return send_file(io.BytesIO(si.getvalue().encode("utf-8")), mimetype="text/csv", as_attachment=True, download_name="download_history.csv")
 
 

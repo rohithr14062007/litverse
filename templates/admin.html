@@ -17,6 +17,12 @@
         {% endif %}
       {% endwith %}
 
+      {% if needs_schema_migration %}
+        <div class="flash info" style="margin-bottom: 14px;">
+          Database migration notice: Extended LitVerse tables (subcategories, languages, creators, shelves, reports) are currently using local fallback. Run the updated <code>supabase_setup.sql</code> in Supabase SQL Editor for full cloud persistence.
+        </div>
+      {% endif %}
+
       <section class="lv-page-header">
         <div>
           <span class="hero-badge">🛡️ Administration &amp; Moderation</span>
@@ -117,7 +123,10 @@
                               data-isbn="{{ book.get('isbn') or '' }}"
                               data-publication-year="{{ book.get('publication_year') or '' }}"
                               data-page-count="{{ book.get('page_count') or '' }}"
-                              data-tags="{{ book.get('tags') or '' }}">Edit</button>
+                              data-tags="{{ book.get('tags') or '' }}"
+                              data-allow-download="{{ 'true' if book.get('allow_download', True) else 'false' }}"
+                              data-editors-pick="{{ 'true' if book.get('is_editors_pick') else 'false' }}"
+                              data-award-winner="{{ 'true' if book.get('is_award_winner') else 'false' }}">Edit</button>
                             <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button small" download>DL</a>
                             <form method="post" action="{{ url_for('delete_book', book_id=book['id']) }}" onsubmit="return confirm('Delete this book?');">
                               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -204,6 +213,7 @@
                 <label><span>Cover Image (PNG / JPG / WEBP)</span><input type="file" name="cover" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
               </div>
               <div style="display: flex; gap: 18px; flex-wrap: wrap;">
+                <input type="hidden" name="has_allow_download_field" value="1" />
                 <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" name="allow_download" checked style="width:auto;" /><span>Allow Download</span></label>
                 <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" name="is_editors_pick" style="width:auto;" /><span>Editor's Pick</span></label>
                 <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" name="is_award_winner" style="width:auto;" /><span>Award Winner</span></label>
@@ -254,6 +264,9 @@
                     </div>
                     <div class="button-row compact-actions">
                       <span class="request-status-badge status-{{ rep['status'] }}">{{ rep['status']|title }}</span>
+                      {% if rep['target_type'] == 'book' %}
+                        <a href="{{ url_for('book_details', book_id=rep['target_id']) }}" class="ghost-button small">Inspect</a>
+                      {% endif %}
                       <form method="post" action="{{ url_for('admin_handle_report', report_id=rep['id']) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                         <input type="hidden" name="status" value="resolved" />
@@ -322,6 +335,25 @@
                 {% endfor %}
               </div>
             {% else %}<p class="empty-state">No creator applications yet.</p>{% endif %}
+
+            <h2 style="margin-top: 24px;">Active Creator Profiles ({{ creator_profiles|length }})</h2>
+            {% if creator_profiles %}
+              <div class="table-wrap">
+                <table class="student-table">
+                  <thead><tr><th>Pen Name</th><th>Languages</th><th>Status</th><th>Profile</th></tr></thead>
+                  <tbody>
+                    {% for cp in creator_profiles %}
+                      <tr>
+                        <td><strong>{{ cp['pen_name'] }}</strong></td>
+                        <td>{{ cp.get('languages') or 'English' }}</td>
+                        <td>{{ '✓ Verified' if cp.get('is_verified') else 'Active' }}</td>
+                        <td><a href="{{ url_for('creator_profile_page', creator_id=cp['id']) }}" class="ghost-button small">View Profile</a></td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}<p class="empty-state">No creator profiles created yet.</p>{% endif %}
           </div>
         </section>
 
@@ -561,7 +593,7 @@
                         <td>{{ entry['email'] }}</td>
                         <td>{{ entry['institution'] or '—' }}</td>
                         <td>#{{ entry['student_id'] or '—' }}</td>
-                        <td><button type="button" class="ghost-button small" onclick="openIdCardModal('{{ entry['name'] }}', '{{ entry['student_id'] }}', '{{ entry['institution'] }}', '{{ entry['phone'] }}')">View Pass</button></td>
+                        <td><button type="button" class="ghost-button small" data-name="{{ entry['name'] }}" data-no="{{ entry['student_id'] }}" data-inst="{{ entry['institution'] }}" data-phone="{{ entry['phone'] }}" onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone)">View Pass</button></td>
                       </tr>
                     {% endfor %}
                   </tbody>
@@ -638,6 +670,12 @@
               <label><span>Subcategory</span><select id="edit-book-subcategory" name="subcategory_id"><option value="">None</option>{% for sub in subcategories %}<option value="{{ sub['id'] }}">{{ sub['name'] }}</option>{% endfor %}</select></label>
             </div>
             <label><span>Description</span><textarea id="edit-book-description" name="description" rows="4"></textarea></label>
+            <div style="display: flex; gap: 18px; flex-wrap: wrap;">
+              <input type="hidden" name="has_allow_download_field" value="1" />
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="edit-book-allow-download" name="allow_download" checked style="width:auto;" /><span>Allow Download</span></label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="edit-book-editors-pick" name="is_editors_pick" style="width:auto;" /><span>Editor's Pick</span></label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="edit-book-award-winner" name="is_award_winner" style="width:auto;" /><span>Award Winner</span></label>
+            </div>
             <label><span>Replace Cover Image</span><input type="file" name="cover" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
             <button type="submit" class="primary-button">Save Changes</button>
           </form>

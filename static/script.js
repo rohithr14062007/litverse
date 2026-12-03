@@ -319,6 +319,12 @@ function populateEditModal(btn) {
   if (pagesEl) pagesEl.value = btn.dataset.pageCount || '';
   const tagsEl = document.getElementById('edit-book-tags');
   if (tagsEl) tagsEl.value = btn.dataset.tags || '';
+  const allowDlEl = document.getElementById('edit-book-allow-download');
+  if (allowDlEl) allowDlEl.checked = btn.dataset.allowDownload !== 'false';
+  const pickEl = document.getElementById('edit-book-editors-pick');
+  if (pickEl) pickEl.checked = btn.dataset.editorsPick === 'true';
+  const awardEl = document.getElementById('edit-book-award-winner');
+  if (awardEl) awardEl.checked = btn.dataset.awardWinner === 'true';
 
   modal.classList.remove('hidden');
 }
