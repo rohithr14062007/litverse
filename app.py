@@ -24,6 +24,30 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+from litverse_catalog import (
+    ALLOWED_BOOK_EXTENSIONS,
+    BOOK_TYPES,
+    BRAND_NAME,
+    BRAND_TAGLINE,
+    READABLE_FORMATS,
+    UI_LANGUAGES,
+    build_homepage_shelves,
+    compute_recommendations,
+    detect_file_format,
+    get_ui_strings,
+    is_rtl_language,
+)
+from litverse_store import (
+    extract_epub_chapters,
+    get_local_conn,
+    is_missing_table_or_col_error,
+    list_comic_pages,
+    read_comic_page_bytes,
+    seed_taxonomy_and_languages,
+    slugify_text,
+)
+import litverse_services as lv_svc
+
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
 # Load environment variables from local env files if present.
@@ -152,9 +176,22 @@ def get_client_ip():
 
 @app.context_processor
 def inject_global_template_vars():
+    ui_lang = session.get("ui_lang") or "en"
+    uid = session.get("user_id")
+    notifs = lv_svc.get_user_notifications(supabase, LOCAL_DB_PATH, uid, limit=8) if uid else []
+    unread_count = sum(1 for n in notifs if not n.get("is_read"))
     return {
         "csrf_token": get_csrf_token,
-        "site_name": SITE_NAME,
+        "site_name": BRAND_NAME,
+        "brand_tagline": BRAND_TAGLINE,
+        "ui_lang": ui_lang,
+        "ui_languages": UI_LANGUAGES,
+        "ui": get_ui_strings(ui_lang),
+        "user_notifications": notifs,
+        "unread_notifications_count": unread_count,
+        "is_creator": bool(session.get("is_creator") or session.get("is_admin")),
+        "global_languages": lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True),
+        "book_types_list": BOOK_TYPES,
         "current_year": datetime.now(timezone.utc).year,
     }
 
@@ -179,21 +216,18 @@ def slugify_filter(s):
 _db_initialized = False
 
 def init_db():
-    """Ensure default categories exist in Supabase."""
+    """Ensure default categories, subcategories, languages, and admin user exist in Supabase/local DB."""
     global _db_initialized
-    if _db_initialized or not supabase:
+    if _db_initialized:
         return
-    
-    default_categories = ["Story Books", "Lesson Books", "Mathematics Books", "Others"]
+    if not supabase:
+        seed_taxonomy_and_languages(None, LOCAL_DB_PATH)
+        _db_initialized = True
+        return
+
     try:
-        # Check and insert missing categories
-        existing = supabase.table("categories").select("name").execute()
-        existing_names = {row["name"] for row in existing.data}
-        
-        for cat_name in default_categories:
-            if cat_name not in existing_names:
-                supabase.table("categories").insert({"name": cat_name}).execute()
-        
+        seed_taxonomy_and_languages(supabase, LOCAL_DB_PATH)
+
         # Ensure admin user exists
         admin_username = (os.environ.get("ADMIN_USERNAME") or "admin").strip()
         admin_email = (os.environ.get("ADMIN_EMAIL") or "admin@litverse.local").strip()
@@ -688,64 +722,109 @@ def get_categories():
     if not supabase:
         return []
     try:
-        response = supabase.table("categories").select("*").order("name").execute()
+        try:
+            response = supabase.table("categories").select("*").order("sort_order").order("name").execute()
+        except Exception:
+            response = supabase.table("categories").select("*").order("name").execute()
         return response.data or []
     except Exception as e:
         print(f"Error getting categories: {e}")
         return []
 
 
-def get_books(search=None, category_id=None):
+def _enrich_book_row(book, rev_data=None, dl_data=None, cover_map=None, author_bios=None, ext_meta_map=None, sub_map=None):
+    """Merge Supabase book record with fallback extended metadata, ratings, downloads, and reader capabilities."""
+    bid = book["id"]
+    book_item = dict(book)
+    ext = (ext_meta_map or {}).get(bid, {})
+    for field in (
+        "original_title", "book_type", "publisher", "series_name", "volume_number",
+        "language", "isbn", "publication_year", "page_count", "tags", "creator_id",
+    ):
+        if not book_item.get(field) and ext.get(field):
+            book_item[field] = ext[field]
+    if "allow_download" not in book_item or book_item.get("allow_download") is None:
+        book_item["allow_download"] = bool(ext.get("allow_download", 1))
+    if not book_item.get("approval_status"):
+        book_item["approval_status"] = ext.get("approval_status") or "approved"
+    if not book_item.get("is_editors_pick"):
+        book_item["is_editors_pick"] = bool(ext.get("is_editors_pick", 0))
+    if not book_item.get("is_award_winner"):
+        book_item["is_award_winner"] = bool(ext.get("is_award_winner", 0))
+    if not book_item.get("language"):
+        book_item["language"] = "English"
+    if not book_item.get("book_type"):
+        book_item["book_type"] = "Book"
+
+    sub_id = book_item.get("subcategory_id")
+    book_item["subcategory_name"] = (
+        (sub_map or {}).get(sub_id)
+        or ext.get("subcategory_name")
+        or ""
+    )
+
+    book_item["uploader"] = book.get("users", {}).get("username", "Unknown") if isinstance(book.get("users"), dict) else "Unknown"
+    book_item["category_name"] = book.get("categories", {}).get("name", "Others") if isinstance(book.get("categories"), dict) else "Others"
+
+    if rev_data is not None:
+        ratings = rev_data.get(bid, [])
+        book_item["review_count"] = len(ratings)
+        book_item["avg_rating"] = round(sum(ratings) / len(ratings), 1) if ratings else 0.0
+    if dl_data is not None:
+        book_item["download_count"] = dl_data.get(bid, 0)
+
+    if cover_map is not None:
+        book_item["has_cover"] = bid in cover_map
+    if author_bios is not None:
+        book_item["about_author"] = author_bios.get(str(bid), "")
+
+    fmt = book_item.get("file_format") or detect_file_format(book_item.get("original_name") or book_item.get("filename"))
+    book_item["file_format"] = fmt
+    book_item["is_readable"] = fmt in READABLE_FORMATS
+    book_item["is_rtl"] = is_rtl_language(book_item.get("language"))
+    return book_item
+
+
+def get_books(search=None, category_id=None, include_unapproved=False):
     if not supabase:
         return []
     try:
         query = supabase.table("books").select("*, users(username), categories(name)")
-        
         if search:
             search_lower = search.strip().lower()
             query = query.or_(f"title.ilike.%{search_lower}%,author.ilike.%{search_lower}%")
-        
         if category_id:
             query = query.eq("category_id", category_id)
-        
+
         response = query.order("uploaded_at", desc=True).order("id", desc=True).execute()
-        
-        # Transform response to match expected format
-        books = []
+
         rev_data = {}
         dl_data = {}
         try:
             rev_res = supabase.table("reviews").select("book_id, rating").execute()
             for r in (rev_res.data or []):
-                bid = r["book_id"]
-                if bid not in rev_data:
-                    rev_data[bid] = []
-                rev_data[bid].append(r["rating"])
+                rev_data.setdefault(r["book_id"], []).append(r["rating"])
         except Exception:
             pass
-
         try:
             dl_res = supabase.table("download_history").select("book_id").execute()
             for d in (dl_res.data or []):
-                bid = d["book_id"]
-                dl_data[bid] = dl_data.get(bid, 0) + 1
+                dl_data[d["book_id"]] = dl_data.get(d["book_id"], 0) + 1
         except Exception:
             pass
 
         cover_map = get_cover_map()
         author_bios = get_author_bios()
+        ext_meta_map = lv_svc.get_all_book_extended_meta(LOCAL_DB_PATH)
+        subs = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+        sub_map = {s["id"]: s["name"] for s in subs if s.get("id")}
+
+        books = []
         for book in response.data or []:
-            book_item = dict(book)
-            book_item["uploader"] = book.get("users", {}).get("username", "Unknown") if isinstance(book.get("users"), dict) else "Unknown"
-            book_item["category_name"] = book.get("categories", {}).get("name", "Others") if isinstance(book.get("categories"), dict) else "Others"
-            ratings = rev_data.get(book["id"], [])
-            book_item["review_count"] = len(ratings)
-            book_item["avg_rating"] = round(sum(ratings) / len(ratings), 1) if ratings else 0.0
-            book_item["download_count"] = dl_data.get(book["id"], 0)
-            book_item["has_cover"] = book["id"] in cover_map
-            book_item["about_author"] = author_bios.get(str(book["id"]), "")
-            books.append(book_item)
-        
+            item = _enrich_book_row(book, rev_data, dl_data, cover_map, author_bios, ext_meta_map, sub_map)
+            if not include_unapproved and item.get("approval_status") not in ("approved", "", None):
+                continue
+            books.append(item)
         return books
     except Exception as e:
         print(f"Error getting books: {e}")
@@ -759,11 +838,16 @@ def get_book_by_id(book_id):
         response = supabase.table("books").select("*, users(username), categories(name)").eq("id", book_id).execute()
         if not response.data:
             return None
-        book = response.data[0]
-        book["uploader"] = book.get("users", {}).get("username", "Unknown") if isinstance(book.get("users"), dict) else "Unknown"
-        book["category_name"] = book.get("categories", {}).get("name", "Others") if isinstance(book.get("categories"), dict) else "Others"
-        book["has_cover"] = book_id in get_cover_map()
-        book["about_author"] = get_author_bios().get(str(book_id), "")
+        ext_meta_map = lv_svc.get_all_book_extended_meta(LOCAL_DB_PATH)
+        subs = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+        sub_map = {s["id"]: s["name"] for s in subs if s.get("id")}
+        book = _enrich_book_row(
+            response.data[0],
+            cover_map=get_cover_map(),
+            author_bios=get_author_bios(),
+            ext_meta_map=ext_meta_map,
+            sub_map=sub_map,
+        )
         try:
             rev_res = supabase.table("reviews").select("rating").eq("book_id", book_id).execute()
             ratings = [r["rating"] for r in (rev_res.data or [])]
@@ -931,6 +1015,22 @@ def get_student_entries():
         return []
 
 
+def _get_recent_download_counts(days=7):
+    counts = {}
+    if not supabase:
+        return counts
+    try:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        rows = supabase.table("download_history").select("book_id, downloaded_at").gte("downloaded_at", cutoff).execute().data or []
+        for r in rows:
+            bid = r.get("book_id")
+            if bid:
+                counts[bid] = counts.get(bid, 0) + 1
+    except Exception:
+        pass
+    return counts
+
+
 @app.route("/")
 def home():
     if not supabase:
@@ -940,6 +1040,10 @@ def home():
             "error",
         )
     user = get_user_by_id(session.get("user_id"))
+    if user and user.get("is_suspended"):
+        session.clear()
+        flash("Your account has been suspended. Please contact the LitVerse administrator.", "error")
+        user = None
     if user and user.get("is_admin"):
         return redirect(url_for("admin_dashboard"))
 
@@ -949,10 +1053,22 @@ def home():
     selected_language = request.args.get("language", "", type=str).strip()
     page = max(1, request.args.get("page", 1, type=int) or 1)
     per_page = 24
-    books = get_books(search=search_term, category_id=selected_category_id)
+    all_books = get_books()
+    books = list(all_books)
+    if search_term:
+        q_low = search_term.lower()
+        books = [
+            b for b in books
+            if any(
+                q_low in str(b.get(k) or "").lower()
+                for k in ("title", "original_title", "author", "category_name", "subcategory_name", "language", "isbn", "tags", "publisher", "series_name", "publication_year")
+            )
+        ]
+    if selected_category_id:
+        books = [b for b in books if b.get("category_id") == selected_category_id]
     if selected_language:
         books = [b for b in books if (b.get("language") or "English").strip().lower() == selected_language.lower()]
-    available_languages = sorted({(b.get("language") or "English").strip() for b in books if (b.get("language") or "English").strip()})
+    available_languages = sorted({(b.get("language") or "English").strip() for b in all_books if (b.get("language") or "English").strip()})
     total_filtered = len(books)
     total_pages = max(1, (total_filtered + per_page - 1) // per_page)
     page = min(page, total_pages)
@@ -974,21 +1090,34 @@ def home():
 
     default_section = section or ("books" if user else "landing")
     categories = get_categories()
+    subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
     announcements = get_announcements(limit=5)
     my_requests = get_book_requests(user_id=user["id"]) if user else []
     user_downloads = get_download_history(user_id=user["id"]) if user else []
     user_states = get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}}
     high_rated_books = sorted(
-        books,
+        all_books,
         key=lambda b: (float(b.get("avg_rating") or 0), int(b.get("review_count") or 0), int(b.get("download_count") or 0)),
         reverse=True,
     )
-    authors_directory = get_authors_directory(books)
+    authors_directory = get_authors_directory(all_books)
+    creator_profiles = lv_svc.get_creator_profiles(supabase, LOCAL_DB_PATH)
+    pref_langs = [x.strip() for x in (user.get("preferred_book_langs") or "").split(",") if x.strip()] if user else []
+    recent_dl_counts = _get_recent_download_counts(days=7)
+    homepage_shelves = build_homepage_shelves(
+        all_books,
+        user_states=user_states,
+        downloaded_ids=downloaded_book_ids,
+        preferred_languages=pref_langs,
+        recent_download_counts=recent_dl_counts,
+    )
     library_stats = {
-        "total_books": len(books),
+        "total_books": len(all_books),
         "total_categories": len(categories),
-        "total_downloads": sum(b.get("download_count", 0) for b in books),
-        "total_reviews": sum(b.get("review_count", 0) for b in books),
+        "total_languages": len(lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True)),
+        "total_creators": len(creator_profiles),
+        "total_downloads": sum(b.get("download_count", 0) for b in all_books),
+        "total_reviews": sum(b.get("review_count", 0) for b in all_books),
     }
 
     return render_template(
@@ -997,12 +1126,16 @@ def home():
         logged_in=bool(user),
         owner_logged=bool(user and user.get("is_admin")),
         books=books,
+        all_books=all_books,
+        homepage_shelves=homepage_shelves,
         high_rated_books=high_rated_books,
         user_downloads=user_downloads,
         authors_directory=authors_directory,
+        creator_profiles=creator_profiles,
         downloaded_book_ids=downloaded_book_ids,
         student_entry=student_entry,
         categories=categories,
+        subcategories=subcategories,
         selected_category_id=selected_category_id,
         selected_language=selected_language,
         available_languages=available_languages,
@@ -1156,6 +1289,10 @@ def login():
         flash("Invalid username or password.", "error")
         return redirect(url_for("home", section="auth"))
 
+    if user.get("is_suspended"):
+        flash("This account has been suspended. Please contact the administrator.", "error")
+        return redirect(url_for("home", section="auth"))
+
     session.clear()
     session["user_id"] = user["id"]
     session["username"] = user["username"]
@@ -1163,6 +1300,10 @@ def login():
     session["role"] = role
     session["logged_in"] = True
     session["is_admin"] = bool(user.get("is_admin"))
+    creator_prof = lv_svc.get_creator_by_user(supabase, LOCAL_DB_PATH, user["id"])
+    session["is_creator"] = bool(user.get("is_creator") or creator_prof)
+    if user.get("preferred_ui_lang"):
+        session["ui_lang"] = user["preferred_ui_lang"]
     flash("Login successful.", "success")
     if user.get("is_admin"):
         return redirect(url_for("admin_dashboard"))
@@ -1460,11 +1601,31 @@ def _book_metadata_from_form():
     """Extract optional catalog metadata fields from upload/edit book forms."""
     meta = {}
     language = (request.form.get("language") or "English").strip() or "English"
+    original_title = (request.form.get("original_title") or "").strip()
+    book_type = (request.form.get("book_type") or "Book").strip() or "Book"
+    publisher = (request.form.get("publisher") or "").strip()
+    series_name = (request.form.get("series_name") or "").strip()
+    volume_number = (request.form.get("volume_number") or "").strip()
     isbn = (request.form.get("isbn") or "").strip()
     tags = (request.form.get("tags") or "").strip()
     pub_year = request.form.get("publication_year", type=int)
     page_count = request.form.get("page_count", type=int)
+    subcategory_id = request.form.get("subcategory_id", type=int) or None
+    allow_download = request.form.get("allow_download", "on") in {"on", "true", "1", "yes"}
+    is_editors_pick = request.form.get("is_editors_pick") in {"on", "true", "1", "yes"}
+    is_award_winner = request.form.get("is_award_winner") in {"on", "true", "1", "yes"}
+
     meta["language"] = language
+    meta["book_type"] = book_type
+    meta["allow_download"] = allow_download
+    if original_title:
+        meta["original_title"] = original_title
+    if publisher:
+        meta["publisher"] = publisher
+    if series_name:
+        meta["series_name"] = series_name
+    if volume_number:
+        meta["volume_number"] = volume_number
     if isbn:
         meta["isbn"] = isbn
     if tags:
@@ -1473,6 +1634,11 @@ def _book_metadata_from_form():
         meta["publication_year"] = pub_year
     if page_count:
         meta["page_count"] = page_count
+    if subcategory_id:
+        meta["subcategory_id"] = subcategory_id
+    if session.get("is_admin"):
+        meta["is_editors_pick"] = is_editors_pick
+        meta["is_award_winner"] = is_award_winner
     return meta
 
 
@@ -1485,7 +1651,7 @@ def _write_book_with_fallback(action, payload, book_id=None):
         return supabase.table("books").update(payload).eq("id", book_id).execute()
     except Exception as exc:
         msg = str(exc)
-        if "PGRST204" in msg or "42703" in msg or "column" in msg.lower():
+        if is_missing_table_or_col_error(exc) or "column" in msg.lower():
             fallback_payload = {k: v for k, v in payload.items() if k in core_keys}
             if action == "insert":
                 return supabase.table("books").insert(fallback_payload).execute()
@@ -1493,85 +1659,117 @@ def _write_book_with_fallback(action, payload, book_id=None):
         raise
 
 
-@app.route("/upload", methods=["POST"])
-def upload_file():
-    if not session.get("is_admin"):
-        flash("Only the admin can upload books.", "error")
-        return redirect(url_for("home"))
-
+def _handle_book_upload(creator_profile=None, redirect_endpoint="home"):
+    """Shared book/publication upload pipeline for Admin and verified Independent Creators."""
     title = request.form.get("title", "").strip()
     author = request.form.get("author", "").strip()
     about_author = request.form.get("about_author", "").strip()
     description = request.form.get("description", "").strip()
     category_id = request.form.get("category_id", "", type=int) or None
     uploaded = request.files.get("file")
-    
+
     if not uploaded or uploaded.filename == "":
         flash("Please choose a file to upload.", "error")
-        return redirect(url_for("home"))
+        return redirect(url_for(redirect_endpoint))
 
     original_name = uploaded.filename
-    safe_name = secure_filename(original_name)
-    if not safe_name:
-        flash("Invalid file name.", "error")
-        return redirect(url_for("home"))
+    ext = os.path.splitext(original_name)[1].lower()
+    if ext not in ALLOWED_BOOK_EXTENSIONS:
+        flash(f"Unsupported file type '{ext}'. Allowed: {', '.join(sorted(ALLOWED_BOOK_EXTENSIONS))}.", "error")
+        return redirect(url_for(redirect_endpoint))
 
+    safe_name = secure_filename(original_name) or f"publication{ext}"
     filename = f"{uuid.uuid4().hex}_{safe_name}"
 
     if not supabase:
         flash("Database error.", "error")
-        return redirect(url_for("home"))
+        return redirect(url_for(redirect_endpoint))
+
+    raw_bytes = uploaded.read()
+    if not raw_bytes:
+        flash("Uploaded file is empty.", "error")
+        return redirect(url_for(redirect_endpoint))
 
     storage_uploaded = False
     try:
         supabase.storage.from_(STORAGE_BUCKET).upload(
             filename,
-            uploaded.read(),
+            raw_bytes,
             {
-                "content-type": uploaded.mimetype or "application/octet-stream",
+                "content-type": uploaded.mimetype or mimetypes.guess_type(original_name)[0] or "application/octet-stream",
                 "upsert": False,
             },
         )
         storage_uploaded = True
 
-        # Verify category exists, default to Others if not
         if category_id:
             existing_category = supabase.table("categories").select("id").eq("id", category_id).execute()
             if not existing_category.data:
-                others = supabase.table("categories").select("id").eq("name", "Others").execute()
-                category_id = others.data[0]["id"] if others.data else None
-        else:
-            others = supabase.table("categories").select("id").eq("name", "Others").execute()
+                category_id = None
+        if not category_id:
+            others = supabase.table("categories").select("id").limit(1).execute()
             category_id = others.data[0]["id"] if others.data else None
+
+        meta = _book_metadata_from_form()
+        fmt = detect_file_format(original_name)
+        is_admin = bool(session.get("is_admin"))
+        approval_status = "approved" if is_admin else "pending"
+        default_author = creator_profile["pen_name"] if creator_profile else "Unknown Author"
 
         book_payload = {
             "title": title or os.path.splitext(original_name)[0],
             "filename": filename,
             "original_name": original_name,
-            "author": author or "Unknown Author",
+            "author": author or default_author,
             "description": description or "No description available.",
             "category_id": category_id,
             "uploaded_by": session["user_id"],
-            **_book_metadata_from_form(),
+            "file_format": fmt,
+            "file_size": len(raw_bytes),
+            "approval_status": approval_status,
+            **meta,
         }
-        inserted = _write_book_with_fallback("insert", book_payload)
+        if creator_profile and creator_profile.get("id"):
+            book_payload["creator_id"] = creator_profile["id"]
 
-        cover_file = request.files.get("cover")
-        if cover_file and cover_file.filename and inserted.data:
-            try:
-                upload_book_cover(inserted.data[0]["id"], cover_file)
-            except Exception as cover_err:
-                print(f"Warning: Book uploaded, but cover upload failed: {cover_err}")
-        if about_author and inserted.data:
-            save_author_bio(inserted.data[0]["id"], about_author)
-        
-        flash(f"{title or original_name} uploaded successfully!", "success")
+        inserted = _write_book_with_fallback("insert", book_payload)
+        new_book_id = inserted.data[0]["id"] if inserted.data else None
+
+        if new_book_id:
+            subs = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+            sub_name = next((s["name"] for s in subs if s.get("id") == meta.get("subcategory_id")), "")
+            lv_svc.save_book_extended_meta(
+                LOCAL_DB_PATH,
+                new_book_id,
+                {**book_payload, "subcategory_name": sub_name},
+            )
+            cover_file = request.files.get("cover")
+            if cover_file and cover_file.filename:
+                try:
+                    upload_book_cover(new_book_id, cover_file)
+                except Exception as cover_err:
+                    print(f"Warning: Book uploaded, but cover upload failed: {cover_err}")
+            if about_author:
+                save_author_bio(new_book_id, about_author)
+
+        if is_admin:
+            flash(f"'{book_payload['title']}' published successfully!", "success")
+        else:
+            flash(f"'{book_payload['title']}' submitted for moderator approval!", "success")
     except Exception as e:
         if storage_uploaded:
             remove_storage_file(filename)
         flash(f"Error uploading book to Supabase bucket '{STORAGE_BUCKET}': {e}", "error")
-    
-    return redirect(url_for("home"))
+
+    return redirect(url_for(redirect_endpoint))
+
+
+@app.route("/upload", methods=["POST"])
+def upload_file():
+    if not session.get("is_admin"):
+        flash("Only administrators can upload here. Creators can publish from Creator Hub.", "error")
+        return redirect(url_for("home"))
+    return _handle_book_upload(creator_profile=None, redirect_endpoint="admin_dashboard")
 
 
 @app.route("/book/<int:book_id>")
@@ -1581,19 +1779,42 @@ def book_details(book_id):
         flash("Book not found.", "error")
         return redirect(url_for("home"))
 
+    uid = session.get("user_id")
+    if book.get("approval_status") not in ("approved", "", None) and not session.get("is_admin") and book.get("uploaded_by") != uid:
+        flash("This publication is pending moderation review.", "info")
+        return redirect(url_for("home"))
+
+    all_books = get_books()
     author_name = (book.get("author") or "").strip().lower()
     author_books = [
-        b for b in get_books()
+        b for b in all_books
         if b.get("id") != book_id and (b.get("author") or "").strip().lower() == author_name and author_name
     ]
+    related_books = [
+        b for b in all_books
+        if b.get("id") != book_id and (
+            b.get("category_name") == book.get("category_name")
+            or (b.get("language") or "English") == (book.get("language") or "English")
+        )
+    ][:8]
+    followed_authors = lv_svc.get_followed_authors(supabase, LOCAL_DB_PATH, uid) if uid else set()
+    follower_counts = lv_svc.get_author_follower_counts(supabase, LOCAL_DB_PATH)
+    creator_profile = lv_svc.get_creator_by_id(supabase, LOCAL_DB_PATH, book["creator_id"]) if book.get("creator_id") else None
 
     return render_template(
         "book_details.html",
         book=book,
         author_books=author_books,
+        related_books=related_books,
         reviews=get_book_reviews(book_id),
-        current_user=get_user_by_id(session.get("user_id")),
-        logged_in=bool(session.get("user_id")),
+        comments=lv_svc.get_book_comments(supabase, LOCAL_DB_PATH, book_id),
+        user_shelves=lv_svc.get_user_shelves(supabase, LOCAL_DB_PATH, uid) if uid else [],
+        user_states=get_user_book_states(uid) if uid else {"bookmarks": [], "statuses": {}, "progress": {}},
+        is_following_author=(book.get("author") or "") in followed_authors,
+        author_follower_count=follower_counts.get(book.get("author") or "", 0),
+        creator_profile=creator_profile,
+        current_user=get_user_by_id(uid),
+        logged_in=bool(uid),
     )
 
 
@@ -1646,25 +1867,51 @@ def admin_dashboard():
         flash("You need admin access to view the dashboard.", "error")
         return redirect(url_for("home"))
 
+    all_books = get_books(include_unapproved=True)
     book_requests = get_book_requests()
     announcements = get_announcements(limit=20)
+    subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+    languages = lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=False)
+    creator_apps = lv_svc.get_creator_applications(supabase, LOCAL_DB_PATH)
+    creator_profiles = lv_svc.get_creator_profiles(supabase, LOCAL_DB_PATH)
+    content_reports = lv_svc.get_content_reports(supabase, LOCAL_DB_PATH)
+    pending_books = [b for b in all_books if b.get("approval_status") == "pending"]
+    recent_comments = lv_svc.get_recent_community_comments(supabase, LOCAL_DB_PATH, limit=40)
+
+    lang_counts = {}
+    for b in all_books:
+        lg = (b.get("language") or "English").strip() or "English"
+        lang_counts[lg] = lang_counts.get(lg, 0) + 1
+    language_stats = sorted(lang_counts.items(), key=lambda x: -x[1])
 
     stats = {
         "total_users": len(get_users()),
-        "total_books": len(get_books()),
+        "total_books": len(all_books),
         "total_categories": len(get_categories()),
+        "total_creators": len(creator_profiles),
         "total_downloads": conn_total("downloads"),
         "total_reviews": conn_total("reviews"),
         "pending_requests": sum(1 for r in book_requests if r.get("status") == "pending"),
+        "pending_creator_apps": sum(1 for a in creator_apps if a.get("status") == "pending"),
+        "open_reports": sum(1 for r in content_reports if r.get("status") == "open"),
+        "pending_books": len(pending_books),
     }
 
     return render_template(
         "admin.html",
-        books=get_books(),
+        books=all_books,
+        pending_books=pending_books,
         users=get_users(),
         student_entries=get_student_entries(),
         current_user=get_user_by_id(session.get("user_id")),
         categories=get_categories(),
+        subcategories=subcategories,
+        languages=languages,
+        language_stats=language_stats,
+        creator_applications=creator_apps,
+        creator_profiles=creator_profiles,
+        content_reports=content_reports,
+        recent_comments=recent_comments,
         stats=stats,
         recent_activity=get_recent_activity(),
         all_reviews=get_all_reviews(),
@@ -1770,12 +2017,13 @@ def download_book(book_id):
         return redirect(url_for("home"))
 
     try:
-        book = supabase.table("books").select("*").eq("id", book_id).execute()
-        if not book.data:
+        book_data = get_book_by_id(book_id)
+        if not book_data:
             flash("Book not found.", "error")
             return redirect(url_for("home"))
-        
-        book_data = book.data[0]
+        if not book_data.get("allow_download", True) and not session.get("is_admin"):
+            flash("The publisher has enabled online reading only for this title.", "info")
+            return redirect(url_for("read_book", book_id=book_id))
         # Record download without blocking file delivery if history insert fails
         try:
             supabase.table("download_history").insert({
@@ -1860,12 +2108,25 @@ def read_book(book_id):
         abort(404)
     user = get_user_by_id(session.get("user_id"))
     user_states = get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}}
+    prog = user_states.get("progress", {}).get(str(book_id), {"last_page": 1, "progress_pct": 0})
+    lv_svc.record_reading_history(
+        supabase,
+        LOCAL_DB_PATH,
+        user["id"],
+        book_id,
+        last_page=prog.get("last_page", 1),
+        progress_pct=prog.get("progress_pct", 0),
+    )
+    bookmarks = lv_svc.get_reading_bookmarks(supabase, LOCAL_DB_PATH, user["id"], book_id)
+    notes = lv_svc.get_reading_notes(supabase, LOCAL_DB_PATH, user["id"], book_id)
     return render_template(
         "reader.html",
         book=book,
         current_user=user,
         user_states=user_states,
-        book_progress=user_states.get("progress", {}).get(str(book_id), {"last_page": 1, "progress_pct": 0}),
+        book_progress=prog,
+        reader_bookmarks=bookmarks,
+        reader_notes=notes,
     )
 
 
@@ -1904,15 +2165,28 @@ def edit_book(book_id):
     category_id = request.form.get("category_id")
     description = request.form.get("description", "").strip()
     try:
+        meta = _book_metadata_from_form()
         payload = {
             "title": title,
             "author": author,
             "description": description,
-            **_book_metadata_from_form(),
+            **meta,
         }
         if category_id:
             payload["category_id"] = int(category_id)
         _write_book_with_fallback("update", payload, book_id=book_id)
+        subs = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+        sub_name = next((s["name"] for s in subs if s.get("id") == meta.get("subcategory_id")), "")
+        existing_book = get_book_by_id(book_id) or {}
+        lv_svc.save_book_extended_meta(
+            LOCAL_DB_PATH,
+            book_id,
+            {
+                **existing_book,
+                **payload,
+                "subcategory_name": sub_name,
+            },
+        )
         save_author_bio(book_id, about_author)
         cover_file = request.files.get("cover")
         if cover_file and cover_file.filename:
@@ -2176,6 +2450,8 @@ def api_user_book_states():
                 )
         finally:
             conn.close()
+    if "last_page" in data or "progress_pct" in data:
+        lv_svc.record_reading_history(supabase, LOCAL_DB_PATH, user_id, book_id, last_page=last_page, progress_pct=progress_pct)
     return jsonify(get_user_book_states(user_id))
 
 
@@ -2324,6 +2600,857 @@ def serve_favicon():
         "icon-192.png",
         mimetype="image/png",
     )
+
+
+def _load_book_bytes(book_data):
+    """Fetch raw bytes for a book from local uploads or Supabase Storage."""
+    local_path = os.path.join(UPLOAD_FOLDER, book_data["filename"])
+    if os.path.isfile(local_path):
+        with open(local_path, "rb") as fh:
+            return fh.read()
+    return download_storage_file(book_data["filename"])
+
+
+@app.route("/discover")
+def discover_page():
+    user = get_user_by_id(session.get("user_id"))
+    q = request.args.get("q", "", type=str).strip()
+    cat_param = request.args.get("category", "", type=str).strip()
+    sub_param = request.args.get("subcategory", "", type=str).strip()
+    lang_param = request.args.get("language", "", type=str).strip()
+    type_param = request.args.get("type", "", type=str).strip()
+    author_param = request.args.get("author", "", type=str).strip()
+    year_param = request.args.get("year", type=int)
+    min_rating = request.args.get("min_rating", type=float) or 0.0
+    sort_param = request.args.get("sort", "recent", type=str).strip()
+    featured = request.args.get("featured", "", type=str).strip()
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+    per_page = 24
+
+    all_books = get_books()
+    filtered = []
+    q_low = q.lower()
+    for b in all_books:
+        if q_low:
+            haystack = " ".join(
+                str(b.get(k) or "")
+                for k in ("title", "original_title", "author", "category_name", "subcategory_name", "language", "isbn", "tags", "publisher", "series_name", "publication_year", "description")
+            ).lower()
+            if q_low not in haystack:
+                continue
+        if cat_param and cat_param.lower() not in (b.get("category_name") or "").lower() and str(b.get("category_id") or "") != cat_param:
+            continue
+        if sub_param and sub_param.lower() != (b.get("subcategory_name") or "").lower():
+            continue
+        if lang_param and lang_param.lower() != (b.get("language") or "English").lower():
+            continue
+        if type_param and type_param.lower() != (b.get("book_type") or "Book").lower():
+            continue
+        if author_param and author_param.lower() not in (b.get("author") or "").lower():
+            continue
+        if year_param and b.get("publication_year") != year_param:
+            continue
+        if min_rating and float(b.get("avg_rating") or 0) < min_rating:
+            continue
+        if featured == "editors" and not b.get("is_editors_pick"):
+            continue
+        if featured == "awards" and not b.get("is_award_winner"):
+            continue
+        filtered.append(b)
+
+    if sort_param == "rating":
+        filtered.sort(key=lambda b: (float(b.get("avg_rating") or 0), int(b.get("review_count") or 0)), reverse=True)
+    elif sort_param == "downloads":
+        filtered.sort(key=lambda b: (int(b.get("download_count") or 0), float(b.get("avg_rating") or 0)), reverse=True)
+    elif sort_param == "title":
+        filtered.sort(key=lambda b: (b.get("title") or "").lower())
+    elif sort_param == "author":
+        filtered.sort(key=lambda b: (b.get("author") or "").lower())
+    else:
+        filtered.sort(key=lambda b: (b.get("uploaded_at") or "", int(b.get("id") or 0)), reverse=True)
+
+    total = len(filtered)
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    page = min(page, total_pages)
+    paged_books = filtered[(page - 1) * per_page : page * per_page]
+
+    return render_template(
+        "discover.html",
+        current_user=user,
+        logged_in=bool(user),
+        books=paged_books,
+        total_results=total,
+        page=page,
+        total_pages=total_pages,
+        categories=get_categories(),
+        subcategories=lv_svc.get_subcategories(supabase, LOCAL_DB_PATH),
+        languages=lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True),
+        filters={
+            "q": q,
+            "category": cat_param,
+            "subcategory": sub_param,
+            "language": lang_param,
+            "type": type_param,
+            "author": author_param,
+            "year": year_param or "",
+            "min_rating": min_rating or "",
+            "sort": sort_param,
+            "featured": featured,
+        },
+        user_states=get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}},
+    )
+
+
+@app.route("/api/search-suggest")
+def api_search_suggest():
+    q = (request.args.get("q") or "").strip().lower()
+    if len(q) < 1:
+        return jsonify({"suggestions": []})
+    books = get_books()
+    suggestions = []
+    seen = set()
+    for b in books:
+        title = b.get("title") or ""
+        author = b.get("author") or ""
+        isbn = b.get("isbn") or ""
+        if q in title.lower() or q in (b.get("original_title") or "").lower() or q in author.lower() or (isbn and q in isbn.lower()) or q in (b.get("tags") or "").lower():
+            key = ("book", b["id"])
+            if key not in seen:
+                seen.add(key)
+                suggestions.append({
+                    "kind": "book",
+                    "label": title,
+                    "sub": f"{author} • {b.get('language') or 'English'}",
+                    "url": url_for("book_details", book_id=b["id"]),
+                })
+        if len(suggestions) >= 8:
+            break
+    return jsonify({"suggestions": suggestions})
+
+
+@app.route("/categories")
+@app.route("/categories/<slug>")
+def categories_page(slug=None):
+    user = get_user_by_id(session.get("user_id"))
+    categories = get_categories()
+    subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+    all_books = get_books()
+    sub_by_cat = {}
+    for s in subcategories:
+        sub_by_cat.setdefault(s.get("category_id"), []).append(s)
+
+    selected_cat = None
+    filtered_books = all_books
+    if slug:
+        slug_low = slug.lower()
+        for c in categories:
+            if slugify_text(c.get("name")) == slug_low:
+                selected_cat = c
+                break
+        if selected_cat:
+            filtered_books = [b for b in all_books if b.get("category_id") == selected_cat["id"]]
+        else:
+            filtered_books = [b for b in all_books if slug_low in slugify_text(b.get("category_name")) or slug_low in slugify_text(b.get("subcategory_name"))]
+
+    return render_template(
+        "categories.html",
+        current_user=user,
+        logged_in=bool(user),
+        categories=categories,
+        sub_by_cat=sub_by_cat,
+        selected_cat=selected_cat,
+        selected_slug=slug,
+        books=filtered_books,
+        user_states=get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}},
+    )
+
+
+@app.route("/languages")
+@app.route("/languages/<lang_ref>")
+def languages_page(lang_ref=None):
+    user = get_user_by_id(session.get("user_id"))
+    languages = lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True)
+    all_books = get_books()
+    lang_counts = {}
+    for b in all_books:
+        lg = (b.get("language") or "English").strip() or "English"
+        lang_counts[lg.lower()] = lang_counts.get(lg.lower(), 0) + 1
+
+    selected_lang = None
+    filtered_books = all_books
+    if lang_ref:
+        ref_low = lang_ref.strip().lower()
+        for lg in languages:
+            if lg["code"].lower() == ref_low or lg["name"].lower() == ref_low:
+                selected_lang = lg
+                break
+        target_name = selected_lang["name"].lower() if selected_lang else ref_low
+        filtered_books = [b for b in all_books if (b.get("language") or "English").strip().lower() == target_name]
+
+    return render_template(
+        "languages.html",
+        current_user=user,
+        logged_in=bool(user),
+        languages=languages,
+        lang_counts=lang_counts,
+        selected_lang=selected_lang,
+        selected_ref=lang_ref,
+        books=filtered_books,
+        user_states=get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}},
+    )
+
+
+@app.route("/manga")
+def manga_hub_page():
+    user = get_user_by_id(session.get("user_id"))
+    type_filter = (request.args.get("type") or "").strip().lower()
+    all_books = get_books()
+    manga_books = []
+    for b in all_books:
+        hay = f"{b.get('category_name','')} {b.get('subcategory_name','')} {b.get('book_type','')} {b.get('tags','')}".lower()
+        is_manga = any(k in hay for k in ("manga", "manhwa", "manhua", "webtoon", "comic", "graphic novel"))
+        if not is_manga:
+            continue
+        if type_filter and type_filter not in hay:
+            continue
+        manga_books.append(b)
+    return render_template(
+        "manga.html",
+        current_user=user,
+        logged_in=bool(user),
+        books=manga_books,
+        type_filter=type_filter,
+        user_states=get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}},
+    )
+
+
+@app.route("/authors")
+def authors_page():
+    user = get_user_by_id(session.get("user_id"))
+    all_books = get_books()
+    authors = get_authors_directory(all_books)
+    creators = lv_svc.get_creator_profiles(supabase, LOCAL_DB_PATH)
+    follower_counts = lv_svc.get_author_follower_counts(supabase, LOCAL_DB_PATH)
+    followed = lv_svc.get_followed_authors(supabase, LOCAL_DB_PATH, user["id"]) if user else set()
+    return render_template(
+        "authors.html",
+        current_user=user,
+        logged_in=bool(user),
+        authors=authors,
+        creators=creators,
+        follower_counts=follower_counts,
+        followed_authors=followed,
+    )
+
+
+@app.route("/creator/<int:creator_id>")
+def creator_profile_page(creator_id):
+    creator = lv_svc.get_creator_by_id(supabase, LOCAL_DB_PATH, creator_id)
+    if not creator:
+        abort(404)
+    user = get_user_by_id(session.get("user_id"))
+    all_books = get_books()
+    creator_books = [
+        b for b in all_books
+        if b.get("creator_id") == creator_id
+        or (b.get("author") or "").strip().lower() == (creator.get("pen_name") or "").strip().lower()
+    ]
+    followed = lv_svc.get_followed_authors(supabase, LOCAL_DB_PATH, user["id"]) if user else set()
+    follower_counts = lv_svc.get_author_follower_counts(supabase, LOCAL_DB_PATH)
+    return render_template(
+        "creator_profile.html",
+        current_user=user,
+        logged_in=bool(user),
+        creator=creator,
+        books=creator_books,
+        is_following=creator["pen_name"] in followed,
+        follower_count=follower_counts.get(creator["pen_name"], 0),
+    )
+
+
+@app.route("/creator-avatar/<int:creator_id>")
+def creator_avatar(creator_id):
+    creator = lv_svc.get_creator_by_id(supabase, LOCAL_DB_PATH, creator_id)
+    path = creator.get("avatar_path") if creator else None
+    if not path:
+        abort(404)
+    signed = create_signed_storage_url(path, expires_in=3600)
+    if signed:
+        return redirect(signed)
+    try:
+        data = download_storage_file(path)
+        return send_file(io.BytesIO(data), mimetype=mimetypes.guess_type(path)[0] or "image/png")
+    except Exception:
+        abort(404)
+
+
+@app.route("/creator-hub")
+def creator_hub_page():
+    uid = session.get("user_id")
+    if not uid:
+        flash("Please log in to access the LitVerse Creator Hub.", "error")
+        return redirect(url_for("home", section="auth"))
+    user = get_user_by_id(uid)
+    creator = lv_svc.get_creator_by_user(supabase, LOCAL_DB_PATH, uid)
+    apps = lv_svc.get_creator_applications(supabase, LOCAL_DB_PATH, user_id=uid)
+    all_books = get_books(include_unapproved=True)
+    my_books = [b for b in all_books if b.get("uploaded_by") == uid or (creator and b.get("creator_id") == creator.get("id"))]
+    total_downloads = sum(int(b.get("download_count") or 0) for b in my_books)
+    follower_counts = lv_svc.get_author_follower_counts(supabase, LOCAL_DB_PATH)
+    followers = follower_counts.get(creator["pen_name"], 0) if creator else 0
+    return render_template(
+        "creator_hub.html",
+        current_user=user,
+        logged_in=True,
+        creator=creator,
+        applications=apps,
+        my_books=my_books,
+        total_downloads=total_downloads,
+        followers=followers,
+        categories=get_categories(),
+        subcategories=lv_svc.get_subcategories(supabase, LOCAL_DB_PATH),
+        languages=lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True),
+    )
+
+
+@app.route("/creator-hub/apply", methods=["POST"])
+def creator_apply():
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("home", section="auth"))
+    pen_name = request.form.get("pen_name", "").strip()
+    creator_type = request.form.get("creator_type", "Independent Author").strip()
+    languages = request.form.get("languages", "English").strip() or "English"
+    portfolio_url = request.form.get("portfolio_url", "").strip()
+    bio = request.form.get("bio", "").strip()
+    rights_confirmed = request.form.get("rights_confirmed") in {"on", "true", "1", "yes"}
+    if not pen_name or not bio or not rights_confirmed:
+        flash("Pen name, bio, and content ownership confirmation are required.", "error")
+        return redirect(url_for("creator_hub_page"))
+    lv_svc.submit_creator_application(
+        supabase, LOCAL_DB_PATH, uid, session.get("username", ""), pen_name, creator_type, languages, portfolio_url, bio, rights_confirmed
+    )
+    flash("Creator application submitted! Our moderation team will review it shortly.", "success")
+    return redirect(url_for("creator_hub_page"))
+
+
+@app.route("/creator-hub/profile", methods=["POST"])
+def creator_update_profile():
+    uid = session.get("user_id")
+    if not uid or not (session.get("is_creator") or session.get("is_admin") or lv_svc.get_creator_by_user(supabase, LOCAL_DB_PATH, uid)):
+        flash("Creator access required.", "error")
+        return redirect(url_for("creator_hub_page"))
+    pen_name = request.form.get("pen_name", "").strip()
+    bio = request.form.get("bio", "").strip()
+    languages = request.form.get("languages", "English").strip() or "English"
+    website_url = request.form.get("website_url", "").strip()
+    social_links = request.form.get("social_links", "").strip()
+    if not pen_name:
+        flash("Pen name is required.", "error")
+        return redirect(url_for("creator_hub_page"))
+
+    avatar_path = None
+    avatar_file = request.files.get("avatar")
+    if avatar_file and avatar_file.filename and supabase:
+        ext = os.path.splitext(secure_filename(avatar_file.filename))[1].lower()
+        if ext in COVER_EXTENSIONS:
+            raw = avatar_file.read()
+            if raw:
+                obj = f"avatars/creator_{uid}_{uuid.uuid4().hex[:8]}{ext}"
+                try:
+                    supabase.storage.from_(STORAGE_BUCKET).upload(obj, raw, {"content-type": avatar_file.mimetype or "image/png", "upsert": "true"})
+                    avatar_path = obj
+                except Exception as exc:
+                    print(f"Warning: Avatar upload failed: {exc}")
+
+    lv_svc.upsert_creator_profile(
+        supabase, LOCAL_DB_PATH, uid, session.get("username", ""), pen_name, bio, languages, website_url, social_links, avatar_path=avatar_path
+    )
+    flash("Creator profile updated.", "success")
+    return redirect(url_for("creator_hub_page"))
+
+
+@app.route("/creator-hub/publish", methods=["POST"])
+def creator_publish():
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("home", section="auth"))
+    creator = lv_svc.get_creator_by_user(supabase, LOCAL_DB_PATH, uid)
+    if not (session.get("is_admin") or session.get("is_creator") or creator):
+        flash("Your creator application must be approved before publishing.", "error")
+        return redirect(url_for("creator_hub_page"))
+    if request.form.get("rights_confirmed") not in {"on", "true", "1", "yes"}:
+        flash("You must confirm that you own or have permission to distribute this publication.", "error")
+        return redirect(url_for("creator_hub_page"))
+    return _handle_book_upload(creator_profile=creator, redirect_endpoint="creator_hub_page")
+
+
+@app.route("/creator-hub/delete/<int:book_id>", methods=["POST"])
+def creator_delete_book(book_id):
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("home"))
+    book = get_book_by_id(book_id)
+    if not book or (book.get("uploaded_by") != uid and not session.get("is_admin")):
+        flash("Unauthorized.", "error")
+        return redirect(url_for("creator_hub_page"))
+    try:
+        supabase.table("reviews").delete().eq("book_id", book_id).execute()
+        supabase.table("download_history").delete().eq("book_id", book_id).execute()
+        remove_storage_file(book.get("filename"))
+        remove_book_cover(book_id)
+        supabase.table("books").delete().eq("id", book_id).execute()
+        flash("Publication removed.", "success")
+    except Exception as exc:
+        flash(f"Could not delete publication: {exc}", "error")
+    return redirect(url_for("creator_hub_page"))
+
+
+@app.route("/my-library")
+def my_library_page():
+    uid = session.get("user_id")
+    if not uid:
+        flash("Please log in to view My Library.", "error")
+        return redirect(url_for("home", section="auth"))
+    user = get_user_by_id(uid)
+    all_books = get_books()
+    book_by_id = {b["id"]: b for b in all_books}
+    states = get_user_book_states(uid)
+    bookmarks_set = {int(bid) for bid in states.get("bookmarks", []) if str(bid).isdigit()}
+    statuses = states.get("statuses", {})
+
+    favorites = [b for b in all_books if b["id"] in bookmarks_set]
+    reading = [b for b in all_books if statuses.get(str(b["id"])) == "reading"]
+    want_to_read = [b for b in all_books if statuses.get(str(b["id"])) == "want"]
+    completed = [b for b in all_books if statuses.get(str(b["id"])) == "completed"]
+    downloads = get_download_history(user_id=uid)
+    history_rows = lv_svc.get_reading_history(supabase, LOCAL_DB_PATH, uid, limit=30)
+    reading_history = []
+    for h in history_rows:
+        b = book_by_id.get(h["book_id"])
+        if b:
+            reading_history.append({**b, "last_page": h.get("last_page", 1), "progress_pct": h.get("progress_pct", 0), "last_opened_at": h.get("last_opened_at", "")})
+    shelves = lv_svc.get_user_shelves(supabase, LOCAL_DB_PATH, uid)
+    for sh in shelves:
+        sh["books"] = [book_by_id[bid] for bid in sh.get("book_ids", []) if bid in book_by_id]
+
+    stats = {
+        "favorites": len(favorites),
+        "reading": len(reading),
+        "want": len(want_to_read),
+        "completed": len(completed),
+        "downloads": len(downloads),
+        "shelves": len(shelves),
+    }
+    return render_template(
+        "my_library.html",
+        current_user=user,
+        logged_in=True,
+        active_tab=request.args.get("tab", "favorites"),
+        favorites=favorites,
+        reading=reading,
+        want_to_read=want_to_read,
+        completed=completed,
+        downloads=downloads,
+        reading_history=reading_history,
+        shelves=shelves,
+        all_books=all_books,
+        stats=stats,
+        user_states=states,
+    )
+
+
+@app.route("/shelves/create", methods=["POST"])
+def create_shelf():
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("home", section="auth"))
+    name = request.form.get("name", "").strip()
+    description = request.form.get("description", "").strip()
+    is_public = request.form.get("is_public") in {"on", "true", "1", "yes"}
+    if not name:
+        flash("Shelf name is required.", "error")
+        return redirect(url_for("my_library_page", tab="shelves"))
+    lv_svc.create_user_shelf(supabase, LOCAL_DB_PATH, uid, name, description, is_public)
+    flash(f"Shelf '{name}' created!", "success")
+    return redirect(url_for("my_library_page", tab="shelves"))
+
+
+@app.route("/shelves/<int:shelf_id>/add", methods=["POST"])
+def add_to_shelf(shelf_id):
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("home", section="auth"))
+    book_id = request.form.get("book_id", type=int)
+    if book_id:
+        lv_svc.add_book_to_shelf(supabase, LOCAL_DB_PATH, uid, shelf_id, book_id)
+        flash("Added book to shelf.", "success")
+    return redirect(request.referrer or url_for("my_library_page", tab="shelves"))
+
+
+@app.route("/shelves/<int:shelf_id>/remove", methods=["POST"])
+def remove_from_shelf(shelf_id):
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("home"))
+    book_id = request.form.get("book_id", type=int)
+    if book_id:
+        lv_svc.remove_book_from_shelf(supabase, LOCAL_DB_PATH, uid, shelf_id, book_id)
+        flash("Removed book from shelf.", "success")
+    return redirect(url_for("my_library_page", tab="shelves"))
+
+
+@app.route("/shelves/<int:shelf_id>/delete", methods=["POST"])
+def delete_shelf(shelf_id):
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("home"))
+    lv_svc.delete_user_shelf(supabase, LOCAL_DB_PATH, uid, shelf_id)
+    flash("Shelf deleted.", "success")
+    return redirect(url_for("my_library_page", tab="shelves"))
+
+
+@app.route("/community")
+def community_page():
+    user = get_user_by_id(session.get("user_id"))
+    all_books = get_books()
+    book_by_id = {b["id"]: b for b in all_books}
+    public_lists = lv_svc.get_public_reading_lists(supabase, LOCAL_DB_PATH, limit=12)
+    for lst in public_lists:
+        lst["books"] = [book_by_id[bid] for bid in lst.get("book_ids", []) if bid in book_by_id]
+    recent_comments = lv_svc.get_recent_community_comments(supabase, LOCAL_DB_PATH, limit=25)
+    recent_reviews = get_all_reviews()[:15]
+    recommendations = compute_recommendations(all_books, limit=8)
+    return render_template(
+        "community.html",
+        current_user=user,
+        logged_in=bool(user),
+        public_lists=public_lists,
+        recent_comments=recent_comments,
+        recent_reviews=recent_reviews,
+        recommendations=recommendations,
+        announcements=get_announcements(limit=5),
+    )
+
+
+@app.route("/book/<int:book_id>/comment", methods=["POST"])
+def post_book_comment(book_id):
+    uid = session.get("user_id")
+    if not uid:
+        flash("Please log in to post a comment.", "error")
+        return redirect(url_for("book_details", book_id=book_id))
+    content = request.form.get("content", "").strip()
+    if not content:
+        flash("Comment cannot be empty.", "error")
+        return redirect(url_for("book_details", book_id=book_id))
+    user = get_user_by_id(uid)
+    lv_svc.add_book_comment(supabase, LOCAL_DB_PATH, book_id, uid, (user.get("name") or user.get("username")) if user else "Reader", content)
+    flash("Discussion comment posted!", "success")
+    return redirect(url_for("book_details", book_id=book_id))
+
+
+@app.route("/book/<int:book_id>/report", methods=["POST"])
+def report_book_content(book_id):
+    uid = session.get("user_id")
+    if not uid:
+        flash("Please log in to submit a report.", "error")
+        return redirect(url_for("book_details", book_id=book_id))
+    reason = request.form.get("reason", "").strip()
+    details = request.form.get("details", "").strip()
+    if not reason:
+        flash("Please specify a reason.", "error")
+        return redirect(url_for("book_details", book_id=book_id))
+    lv_svc.submit_content_report(supabase, LOCAL_DB_PATH, uid, session.get("username", "Reader"), "book", book_id, reason, details)
+    flash("Thank you. Your report has been sent to the LitVerse moderation team.", "success")
+    return redirect(url_for("book_details", book_id=book_id))
+
+
+@app.route("/author/follow", methods=["POST"])
+def follow_author():
+    uid = session.get("user_id")
+    if not uid:
+        flash("Please log in to follow authors.", "error")
+        return redirect(request.referrer or url_for("authors_page"))
+    author_name = request.form.get("author_name", "").strip()
+    creator_id = request.form.get("creator_id", type=int)
+    following = lv_svc.toggle_author_follow(supabase, LOCAL_DB_PATH, uid, author_name, creator_id=creator_id)
+    flash(f"{'Now following' if following else 'Unfollowed'} {author_name}.", "success")
+    return redirect(request.referrer or url_for("authors_page"))
+
+
+@app.route("/api/book/<int:book_id>/epub-chapters")
+def api_epub_chapters(book_id):
+    if not session.get("user_id"):
+        return jsonify({"error": "Not authenticated"}), 401
+    book = get_book_by_id(book_id)
+    if not book or book.get("file_format") != "epub":
+        return jsonify({"error": "EPUB not available"}), 404
+    try:
+        raw = _load_book_bytes(book)
+        chapters = extract_epub_chapters(raw)
+        return jsonify({"chapters": chapters})
+    except Exception as exc:
+        return jsonify({"error": f"Could not parse EPUB: {exc}"}), 500
+
+
+@app.route("/api/book/<int:book_id>/comic-pages")
+def api_comic_pages(book_id):
+    if not session.get("user_id"):
+        return jsonify({"error": "Not authenticated"}), 401
+    book = get_book_by_id(book_id)
+    if not book or book.get("file_format") not in {"cbz", "image"}:
+        return jsonify({"error": "Comic pages not available"}), 404
+    try:
+        raw = _load_book_bytes(book)
+        pages = list_comic_pages(raw, book.get("original_name") or book["filename"])
+        return jsonify({"count": len(pages), "pages": [url_for("api_comic_page_image", book_id=book_id, page_idx=i) for i in range(len(pages))]})
+    except Exception as exc:
+        return jsonify({"error": f"Could not read comic archive: {exc}"}), 500
+
+
+@app.route("/api/book/<int:book_id>/comic-page/<int:page_idx>")
+def api_comic_page_image(book_id, page_idx):
+    if not session.get("user_id"):
+        abort(401)
+    book = get_book_by_id(book_id)
+    if not book or book.get("file_format") not in {"cbz", "image"}:
+        abort(404)
+    try:
+        raw = _load_book_bytes(book)
+        img_bytes, name = read_comic_page_bytes(raw, book.get("original_name") or book["filename"], page_idx)
+        mime = mimetypes.guess_type(name)[0] or "image/png"
+        resp = send_file(io.BytesIO(img_bytes), mimetype=mime)
+        resp.headers["Cache-Control"] = "private, max-age=1800"
+        return resp
+    except Exception:
+        abort(404)
+
+
+@app.route("/api/book/<int:book_id>/bookmarks", methods=["GET", "POST", "DELETE"])
+def api_book_bookmarks(book_id):
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated"}), 401
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        page = max(1, int(data.get("page_number") or 1))
+        label = str(data.get("label") or "").strip()[:80]
+        lv_svc.add_reading_bookmark(supabase, LOCAL_DB_PATH, uid, book_id, page, label)
+    elif request.method == "DELETE":
+        data = request.get_json(silent=True) or {}
+        bm_id = data.get("id")
+        if bm_id:
+            lv_svc.delete_reading_bookmark(supabase, LOCAL_DB_PATH, uid, bm_id)
+    return jsonify({"bookmarks": lv_svc.get_reading_bookmarks(supabase, LOCAL_DB_PATH, uid, book_id)})
+
+
+@app.route("/api/book/<int:book_id>/notes", methods=["GET", "POST", "DELETE"])
+def api_book_notes(book_id):
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"error": "Not authenticated"}), 401
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        page = max(1, int(data.get("page_number") or 1))
+        note_text = str(data.get("note_text") or "").strip()
+        if note_text:
+            lv_svc.add_reading_note(supabase, LOCAL_DB_PATH, uid, book_id, page, note_text[:1000])
+    elif request.method == "DELETE":
+        data = request.get_json(silent=True) or {}
+        note_id = data.get("id")
+        if note_id:
+            lv_svc.delete_reading_note(supabase, LOCAL_DB_PATH, uid, note_id)
+    return jsonify({"notes": lv_svc.get_reading_notes(supabase, LOCAL_DB_PATH, uid, book_id)})
+
+
+@app.route("/api/notifications")
+def api_notifications():
+    uid = session.get("user_id")
+    if not uid:
+        return jsonify({"notifications": []})
+    return jsonify({"notifications": lv_svc.get_user_notifications(supabase, LOCAL_DB_PATH, uid)})
+
+
+@app.route("/api/notifications/read", methods=["POST"])
+def api_notifications_read():
+    uid = session.get("user_id")
+    if uid:
+        lv_svc.mark_notifications_read(supabase, LOCAL_DB_PATH, uid)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/ui-language", methods=["POST"])
+def api_ui_language():
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code") or request.form.get("code") or "en").strip().lower()
+    valid = {l["code"] for l in UI_LANGUAGES}
+    if code not in valid:
+        code = "en"
+    session["ui_lang"] = code
+    uid = session.get("user_id")
+    if uid and supabase:
+        try:
+            supabase.table("users").update({"preferred_ui_lang": code}).eq("id", uid).execute()
+        except Exception:
+            pass
+    if request.is_json:
+        return jsonify({"ui_lang": code})
+    return redirect(request.referrer or url_for("home"))
+
+
+@app.route("/admin/book-approval/<int:book_id>", methods=["POST"])
+def admin_book_approval(book_id):
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    status = request.form.get("status", "approved").strip().lower()
+    if status not in {"approved", "rejected", "pending"}:
+        status = "approved"
+    book = get_book_by_id(book_id)
+    if book:
+        try:
+            _write_book_with_fallback("update", {"approval_status": status}, book_id=book_id)
+        except Exception:
+            pass
+        lv_svc.save_book_extended_meta(LOCAL_DB_PATH, book_id, {**book, "approval_status": status})
+        if book.get("uploaded_by"):
+            lv_svc.create_notification(
+                supabase,
+                LOCAL_DB_PATH,
+                book["uploaded_by"],
+                f"Publication {status.title()}",
+                f"'{book['title']}' has been {status} by LitVerse moderation.",
+                link=url_for("book_details", book_id=book_id) if status == "approved" else "/creator-hub",
+            )
+        flash(f"Publication '{book['title']}' marked as {status}.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/book-feature/<int:book_id>", methods=["POST"])
+def admin_book_feature(book_id):
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    field = request.form.get("field", "is_editors_pick")
+    if field not in {"is_editors_pick", "is_award_winner"}:
+        field = "is_editors_pick"
+    book = get_book_by_id(book_id)
+    if book:
+        new_val = not bool(book.get(field))
+        try:
+            _write_book_with_fallback("update", {field: new_val}, book_id=book_id)
+        except Exception:
+            pass
+        lv_svc.save_book_extended_meta(LOCAL_DB_PATH, book_id, {**book, field: new_val})
+        flash("Book highlight updated.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/creator-application/<int:app_id>", methods=["POST"])
+def admin_review_creator(app_id):
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    action = request.form.get("action", "approve").strip().lower()
+    lv_svc.review_creator_application(supabase, LOCAL_DB_PATH, app_id, action, session.get("user_id"))
+    flash(f"Creator application {action}d.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/subcategory/add", methods=["POST"])
+def admin_add_subcategory():
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    cat_id = request.form.get("category_id", type=int)
+    name = request.form.get("name", "").strip()
+    if cat_id and name:
+        lv_svc.create_subcategory(supabase, LOCAL_DB_PATH, cat_id, name)
+        flash(f"Subcategory '{name}' added.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/subcategory/delete/<int:sub_id>", methods=["POST"])
+def admin_delete_subcategory(sub_id):
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    lv_svc.delete_subcategory(supabase, LOCAL_DB_PATH, sub_id)
+    flash("Subcategory removed.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/language/add", methods=["POST"])
+def admin_add_language():
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    code = request.form.get("code", "").strip()
+    name = request.form.get("name", "").strip()
+    native_name = request.form.get("native_name", "").strip()
+    is_rtl = request.form.get("is_rtl") in {"on", "true", "1", "yes"}
+    if code and name:
+        lv_svc.add_language(supabase, LOCAL_DB_PATH, code, name, native_name or name, is_rtl=is_rtl)
+        flash(f"Language '{name}' added.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/language/toggle/<int:lang_id>", methods=["POST"])
+def admin_toggle_language(lang_id):
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    lv_svc.toggle_language(supabase, LOCAL_DB_PATH, lang_id)
+    flash("Language status updated.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/report/<int:report_id>", methods=["POST"])
+def admin_handle_report(report_id):
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    status = request.form.get("status", "resolved").strip().lower()
+    if status not in {"resolved", "dismissed", "delete"}:
+        status = "resolved"
+    lv_svc.update_report_status(supabase, LOCAL_DB_PATH, report_id, status)
+    flash("Report updated.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/comment/delete/<int:comment_id>", methods=["POST"])
+def admin_delete_comment(comment_id):
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    lv_svc.delete_book_comment(supabase, LOCAL_DB_PATH, comment_id)
+    flash("Comment removed.", "success")
+    return redirect(url_for("admin_dashboard"))
+
+
+@app.route("/admin/user-control/<int:user_id>", methods=["POST"])
+def admin_user_control(user_id):
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    action = request.form.get("action", "")
+    user = get_user_by_id(user_id)
+    if not user or is_admin_user(user):
+        flash("Cannot modify this user.", "error")
+        return redirect(url_for("admin_dashboard"))
+    try:
+        if action == "toggle_suspend":
+            supabase.table("users").update({"is_suspended": not bool(user.get("is_suspended"))}).eq("id", user_id).execute()
+            flash(f"Updated suspension status for @{user.get('username')}.", "success")
+        elif action == "toggle_creator":
+            new_state = not bool(user.get("is_creator"))
+            supabase.table("users").update({"is_creator": new_state}).eq("id", user_id).execute()
+            if new_state:
+                lv_svc.upsert_creator_profile(supabase, LOCAL_DB_PATH, user_id, user.get("username", ""), user.get("name") or user.get("username") or "Creator")
+            flash(f"Updated creator permission for @{user.get('username')}.", "success")
+    except Exception as exc:
+        flash(f"Could not update user (ensure SQL migration was run): {exc}", "error")
+    return redirect(url_for("admin_dashboard"))
 
 
 @app.route("/privacy")

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>Manga, Manhwa &amp; Comics | LitVerse</title>
+  </head>
+  <body data-logged-in="{{ 'true' if logged_in else 'false' }}" data-user-states='{{ (user_states or {"bookmarks": [], "statuses": {}, "progress": {}}) | tojson }}'>
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      <section class="lv-page-header">
+        <div>
+          <span class="hero-badge">✦ Visual Storytelling</span>
+          <h1>Manga, Manhwa, Webtoons &amp; Comics</h1>
+          <p class="meta">Read with vertical webtoon scrolling, page-by-page navigation, or authentic right-to-left Japanese manga mode.</p>
+        </div>
+        <div class="category-pills">
+          <a href="{{ url_for('manga_hub_page') }}" class="cat-pill {% if not type_filter %}active{% endif %}">All</a>
+          <a href="{{ url_for('manga_hub_page', type='manga') }}" class="cat-pill {% if type_filter == 'manga' %}active{% endif %}">Japanese Manga</a>
+          <a href="{{ url_for('manga_hub_page', type='manhwa') }}" class="cat-pill {% if type_filter == 'manhwa' %}active{% endif %}">Korean Manhwa</a>
+          <a href="{{ url_for('manga_hub_page', type='manhua') }}" class="cat-pill {% if type_filter == 'manhua' %}active{% endif %}">Chinese Manhua</a>
+          <a href="{{ url_for('manga_hub_page', type='webtoon') }}" class="cat-pill {% if type_filter == 'webtoon' %}active{% endif %}">Webtoons</a>
+          <a href="{{ url_for('manga_hub_page', type='graphic') }}" class="cat-pill {% if type_filter == 'graphic' %}active{% endif %}">Graphic Novels</a>
+        </div>
+      </section>
+
+      <section class="panel active">
+        <div class="panel-inner">
+          {% if books %}
+            <div class="lv-cards-grid">
+              {% for book in books %}
+                {% include '_book_card.html' %}
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="lv-empty-box">
+              <h3>No manga or comic titles uploaded yet</h3>
+              <p>Upload PDF, CBZ/ZIP image chapters, or illustrated volumes under the Manga and Comics category to read them here.</p>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>

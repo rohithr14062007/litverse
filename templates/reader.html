@@ -1,34 +1,44 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_lang or 'en' }}">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <meta name="theme-color" content="#0b0f14" />
-    <meta name="csrf-token" content="{{ csrf_token() }}" />
-    <title>{{ book['title'] }} | LitVerse Reader</title>
-    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
-    <script defer src="{{ url_for('static', filename='script.js', v='13') }}"></script>
+    {% include '_head_assets.html' %}
+    <title>{{ book['title'] }} | LitVerse Reader Studio</title>
   </head>
-  <body class="reader-studio-body" data-logged-in="true" data-book-id="{{ book['id'] }}">
+  <body class="reader-studio-body"
+        data-logged-in="true"
+        data-book-id="{{ book['id'] }}"
+        data-file-format="{{ book.get('file_format') or 'pdf' }}"
+        data-is-rtl="{{ 'true' if book.get('is_rtl') else 'false' }}">
     <header class="reader-toolbar" role="banner">
       <div class="reader-toolbar-left">
         <a href="{{ url_for('book_details', book_id=book['id']) }}" class="ghost-button small">← Book Info</a>
         <div class="reader-book-title-wrap">
           <h1>{{ book['title'] }}</h1>
-          <p>{{ book['author'] or 'Unknown Author' }} • {{ book.get('language') or 'English' }}{% if book.get('page_count') %} • {{ book['page_count'] }} pages{% endif %}</p>
+          <p>{{ book['author'] or 'Unknown Author' }} • {{ book.get('language') or 'English' }} • {{ (book.get('file_format') or 'pdf')|upper }}</p>
         </div>
       </div>
 
       <div class="reader-toolbar-controls">
-        <div class="reader-mode-group" role="group" aria-label="Reader background theme">
+        <div class="reader-mode-group" role="group" aria-label="Reader theme">
           <button type="button" class="ghost-button small reader-mode-btn active" data-reader-mode="dark">🌙 Dark</button>
           <button type="button" class="ghost-button small reader-mode-btn" data-reader-mode="sepia">📜 Sepia</button>
           <button type="button" class="ghost-button small reader-mode-btn" data-reader-mode="light">☀️ Light</button>
         </div>
+
+        {% if book.get('file_format') in ('epub', 'txt') %}
+          <div class="reader-mode-group" aria-label="Font size">
+            <button type="button" class="ghost-button small" id="reader-font-dec" title="Decrease font size">A-</button>
+            <button type="button" class="ghost-button small" id="reader-font-inc" title="Increase font size">A+</button>
+          </div>
+        {% elif book.get('file_format') in ('cbz', 'image') %}
+          <div class="reader-mode-group" aria-label="Manga reading controls">
+            <button type="button" class="ghost-button small active" id="manga-mode-vertical">Scroll</button>
+            <button type="button" class="ghost-button small" id="manga-mode-paged">Paged</button>
+            <button type="button" class="ghost-button small" id="manga-dir-toggle" title="Toggle LTR/RTL">LTR</button>
+            <button type="button" class="ghost-button small" id="manga-zoom-out">-</button>
+            <button type="button" class="ghost-button small" id="manga-zoom-in">+</button>
+          </div>
+        {% endif %}
 
         <form id="reader-progress-form" class="reader-progress-form" onsubmit="return false;">
           <label for="reader-last-page" class="reader-progress-label">
@@ -36,14 +46,17 @@
             <input type="number" id="reader-last-page" min="1" value="{{ book_progress['last_page'] or 1 }}" aria-label="Current page" />
           </label>
           <label for="reader-progress-pct" class="reader-progress-label">
-            Progress %
-            <input type="number" id="reader-progress-pct" min="0" max="100" value="{{ book_progress['progress_pct'] or 0 }}" aria-label="Reading progress percentage" />
+            %
+            <input type="number" id="reader-progress-pct" min="0" max="100" value="{{ book_progress['progress_pct'] or 0 }}" aria-label="Progress percentage" />
           </label>
-          <button type="button" id="save-reader-progress-btn" class="primary-button small">Save Progress</button>
+          <button type="button" id="save-reader-progress-btn" class="primary-button small">Save</button>
         </form>
 
-        <button type="button" id="reader-fullscreen-btn" class="ghost-button small" title="Toggle fullscreen">⛶ Fullscreen</button>
-        <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button small" download>📥 Download</a>
+        <button type="button" id="reader-drawer-toggle" class="ghost-button small">🔖 Notes &amp; Bookmarks</button>
+        <button type="button" id="reader-fullscreen-btn" class="ghost-button small" title="Fullscreen">⛶</button>
+        {% if book.get('allow_download', True) or session.get('is_admin') %}
+          <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button small" download>📥</a>
+        {% endif %}
       </div>
     </header>
 
@@ -51,12 +64,89 @@
       <div class="reader-progress-bar-fill" id="reader-progress-bar-fill" style="width: {{ book_progress['progress_pct'] or 0 }}%;"></div>
     </div>
 
-    <main class="reader-viewport" id="reader-viewport">
-      <iframe
-        id="reader-frame"
-        src="{{ url_for('preview_book', book_id=book['id']) }}{% if (book_progress['last_page'] or 1) > 1 %}#page={{ book_progress['last_page'] }}{% endif %}"
-        title="LitVerse Document Reader for {{ book['title'] }}"
-      ></iframe>
-    </main>
+    <div class="lv-reader-layout">
+      <main class="reader-viewport" id="reader-viewport" {% if book.get('is_rtl') %}dir="rtl"{% endif %}>
+        {% if book.get('file_format') == 'pdf' %}
+          <iframe
+            id="reader-frame"
+            src="{{ url_for('preview_book', book_id=book['id']) }}{% if (book_progress['last_page'] or 1) > 1 %}#page={{ book_progress['last_page'] }}{% endif %}"
+            title="LitVerse PDF Reader for {{ book['title'] }}"
+          ></iframe>
+        {% elif book.get('file_format') == 'epub' %}
+          <div id="epub-reader-shell" class="lv-epub-shell">
+            <div class="lv-epub-bar">
+              <select id="epub-chapter-select" aria-label="Select chapter"></select>
+              <div style="display:flex; gap:8px;">
+                <button type="button" class="ghost-button small" id="epub-prev-btn">← Prev</button>
+                <button type="button" class="ghost-button small" id="epub-next-btn">Next →</button>
+              </div>
+            </div>
+            <article id="epub-chapter-content" class="lv-epub-article">Loading EPUB chapters...</article>
+          </div>
+        {% elif book.get('file_format') in ('cbz', 'image') %}
+          <div id="comic-reader-shell" class="lv-comic-shell">
+            <div id="comic-pages-stage" class="lv-comic-stage mode-vertical">Loading manga/comic pages...</div>
+            <div id="comic-paged-bar" class="lv-comic-paged-bar hidden">
+              <button type="button" class="ghost-button small" id="comic-prev-btn">← Prev Page</button>
+              <span id="comic-page-counter">1 / 1</span>
+              <button type="button" class="ghost-button small" id="comic-next-btn">Next Page →</button>
+            </div>
+          </div>
+        {% elif book.get('file_format') == 'txt' %}
+          <div id="txt-reader-shell" class="lv-epub-shell">
+            <article id="txt-reader-content" class="lv-epub-article" style="white-space: pre-wrap;">Loading text...</article>
+          </div>
+        {% else %}
+          <div class="lv-empty-box" style="margin: 48px auto; max-width: 560px;">
+            <h2>Online Reader Unavailable for This Format</h2>
+            <p>The file format <strong>.{{ book.get('file_format') }}</strong> cannot be rendered directly in the browser. You can download it to open in a compatible application.</p>
+            {% if book.get('allow_download', True) or session.get('is_admin') %}
+              <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button" download>📥 Download {{ book['original_name'] }}</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </main>
+
+      <aside id="reader-side-drawer" class="lv-reader-drawer hidden" aria-label="Bookmarks and Personal Notes">
+        <div class="lv-drawer-section">
+          <h3>🔖 Page Bookmarks</h3>
+          <form id="add-bookmark-form" class="inline-form" onsubmit="return false;" style="display:flex; gap:6px; margin-bottom:10px;">
+            <input type="text" id="bookmark-label-input" placeholder="Bookmark label (optional)" />
+            <button type="button" id="add-bookmark-btn" class="primary-button small">+ Pin</button>
+          </form>
+          <ul id="reader-bookmarks-list" class="lv-drawer-list">
+            {% for bm in reader_bookmarks %}
+              <li>
+                <button type="button" class="text-link-btn" onclick="jumpToReaderPage({{ bm['page_number'] }})">Page {{ bm['page_number'] }} — {{ bm['label'] }}</button>
+                <button type="button" class="text-link-btn" onclick="deleteReaderBookmark({{ bm['id'] }})">✕</button>
+              </li>
+            {% else %}
+              <li class="meta">No bookmarks yet.</li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div class="lv-drawer-section">
+          <h3>📝 Personal Notes</h3>
+          <form id="add-note-form" class="stacked-form" onsubmit="return false;" style="margin-bottom:10px;">
+            <textarea id="reader-note-input" rows="3" placeholder="Write a study note for this page..."></textarea>
+            <button type="button" id="add-note-btn" class="primary-button small">Save Note</button>
+          </form>
+          <ul id="reader-notes-list" class="lv-drawer-list">
+            {% for nt in reader_notes %}
+              <li>
+                <div>
+                  <small class="meta">Page {{ nt['page_number'] }}</small>
+                  <p style="margin:2px 0 0;">{{ nt['note_text'] }}</p>
+                </div>
+                <button type="button" class="text-link-btn" onclick="deleteReaderNote({{ nt['id'] }})">✕</button>
+              </li>
+            {% else %}
+              <li class="meta">No notes yet.</li>
+            {% endfor %}
+          </ul>
+        </div>
+      </aside>
+    </div>
   </body>
 </html>

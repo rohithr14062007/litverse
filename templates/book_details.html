@@ -1,30 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <meta name="theme-color" content="#0b0f14" />
-    <meta name="csrf-token" content="{{ csrf_token() }}" />
+    {% include '_head_assets.html' %}
     <meta name="description" content="{{ (book['description'] or book['title'])[:155] }}" />
     <meta property="og:title" content="{{ book['title'] }} | LitVerse" />
-    <meta property="og:description" content="{{ (book['description'] or ('Read ' ~ book['title'] ~ ' on LitVerse Digital Library'))[:180] }}" />
+    <meta property="og:description" content="{{ (book['description'] or ('Read ' ~ book['title'] ~ ' on LitVerse'))[:180] }}" />
     <meta property="og:type" content="book" />
     <meta property="og:url" content="{{ url_for('book_details', book_id=book['id'], _external=True) }}" />
     {% if book['has_cover'] %}
       <meta property="og:image" content="{{ url_for('book_cover', book_id=book['id'], _external=True) }}" />
     {% endif %}
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="LitVerse" />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}" />
     <title>{{ book['title'] }} | LitVerse</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
-    <script defer src="{{ url_for('static', filename='script.js', v='13') }}"></script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -43,31 +29,9 @@
       }
     </script>
   </head>
-  <body class="details-page-body">
-    <div class="page-shell detail-shell">
-      <header class="topbar">
-        <div class="brand-block">
-          <div class="brand-mark">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"></path>
-              <path d="M6.5 6H20"></path>
-              <path d="M6.5 10H20"></path>
-            </svg>
-          </div>
-          <div>
-            <p class="eyebrow">Book information</p>
-            <h1>{{ book['title'] }}</h1>
-          </div>
-        </div>
-        <div class="topbar-actions">
-          <button type="button" class="primary-button small install-app-btn" id="install-app-btn" onclick="triggerAppInstall()">📲 Download App</button>
-          <a href="{{ url_for('home') }}" class="ghost-button small">Back to books</a>
-          {% if logged_in %}
-            <a href="{{ url_for('logout') }}" class="ghost-button small">Log out</a>
-          {% endif %}
-        </div>
-      </header>
-
+  <body class="details-page-body" data-logged-in="{{ 'true' if logged_in else 'false' }}" data-user-states='{{ (user_states or {"bookmarks": [], "statuses": {}, "progress": {}}) | tojson }}'>
+    {% include '_nav.html' %}
+    <div class="page-shell detail-shell" {% if book.get('is_rtl') %}dir="rtl"{% endif %}>
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
           <div class="flash-stack">
@@ -87,65 +51,52 @@
               {% else %}
                 <div class="book-cover-art cover-theme-{{ (book['id'] or 0) % 5 }}">
                   <span class="cover-spine"></span>
-                  <span class="cover-edition">{{ book['category_name'] or 'General' }}</span>
+                  <span class="cover-edition">{{ book.get('book_type') or book['category_name'] or 'General' }}</span>
                   <strong class="cover-title">{{ book['title'] }}</strong>
                   <span class="cover-author">{{ book['author'] or 'Unknown Author' }}</span>
                 </div>
               {% endif %}
             </div>
+
             <div class="detail-hero-info" style="flex: 1; min-width: 0;">
               <div class="detail-meta-row">
                 <div class="card-badges">
                   <span class="tag">{{ book['category_name'] or 'General' }}</span>
+                  {% if book.get('subcategory_name') %}<span class="tag">{{ book['subcategory_name'] }}</span>{% endif %}
+                  <span class="tag">{{ book.get('language') or 'English' }}</span>
+                  {% if book.get('book_type') %}<span class="tag">{{ book['book_type'] }}</span>{% endif %}
                   {% if book['avg_rating'] and book['avg_rating'] > 0 %}
-                    <span class="rating-badge">⭐ {{ book['avg_rating'] }} / 5.0 ({{ book['review_count'] }} {{ 'review' if book['review_count'] == 1 else 'reviews' }})</span>
+                    <span class="rating-badge">★ {{ book['avg_rating'] }} / 5.0 ({{ book['review_count'] }})</span>
                   {% endif %}
                   <span class="dl-badge">📥 {{ book['download_count'] or 0 }} downloads</span>
                 </div>
-                <span class="section-badge">Uploaded {{ book['uploaded_at'][:10] if book['uploaded_at'] else '—' }}</span>
+                <span class="section-badge">{{ 'Readable Online' if book.get('is_readable', True) else 'Download Only' }}</span>
               </div>
 
-              <h2>{{ book['title'] }}</h2>
+              <h1 style="margin: 8px 0 4px;">{{ book['title'] }}</h1>
+              {% if book.get('original_title') %}
+                <p class="meta" style="font-size: 1.05rem; margin-bottom: 12px;">Original title: <strong>{{ book['original_title'] }}</strong></p>
+              {% endif %}
 
               <div class="detail-info-grid">
                 <div>
                   <p class="detail-label">Author</p>
-                  <p class="detail-value">{{ book['author'] or 'Unknown Author' }}</p>
+                  <p class="detail-value">
+                    {% if creator_profile %}
+                      <a href="{{ url_for('creator_profile_page', creator_id=creator_profile['id']) }}">{{ book['author'] }}</a>
+                    {% else %}
+                      {{ book['author'] or 'Unknown Author' }}
+                    {% endif %}
+                  </p>
                 </div>
-                <div>
-                  <p class="detail-label">Category</p>
-                  <p class="detail-value">{{ book['category_name'] or 'General' }}</p>
-                </div>
-                <div>
-                  <p class="detail-label">Uploaded by</p>
-                  <p class="detail-value">{{ book['uploader'] or 'admin' }}</p>
-                </div>
-                <div>
-                  <p class="detail-label">File</p>
-                  <p class="detail-value">{{ book['original_name'] }}</p>
-                </div>
-                <div>
-                  <p class="detail-label">Language</p>
-                  <p class="detail-value">{{ book.get('language') or 'English' }}</p>
-                </div>
-                {% if book.get('isbn') %}
-                <div>
-                  <p class="detail-label">ISBN</p>
-                  <p class="detail-value">{{ book['isbn'] }}</p>
-                </div>
-                {% endif %}
-                {% if book.get('publication_year') %}
-                <div>
-                  <p class="detail-label">Published</p>
-                  <p class="detail-value">{{ book['publication_year'] }}</p>
-                </div>
-                {% endif %}
-                {% if book.get('page_count') %}
-                <div>
-                  <p class="detail-label">Pages</p>
-                  <p class="detail-value">{{ book['page_count'] }}</p>
-                </div>
-                {% endif %}
+                <div><p class="detail-label">Language</p><p class="detail-value">{{ book.get('language') or 'English' }}{% if book.get('is_rtl') %} (RTL){% endif %}</p></div>
+                <div><p class="detail-label">Format</p><p class="detail-value">{{ (book.get('file_format') or 'pdf')|upper }}</p></div>
+                <div><p class="detail-label">Download Access</p><p class="detail-value">{{ 'Permitted' if book.get('allow_download', True) else 'Online Reading Only' }}</p></div>
+                {% if book.get('publisher') %}<div><p class="detail-label">Publisher</p><p class="detail-value">{{ book['publisher'] }}</p></div>{% endif %}
+                {% if book.get('series_name') %}<div><p class="detail-label">Series</p><p class="detail-value">{{ book['series_name'] }}{% if book.get('volume_number') %} ({{ book['volume_number'] }}){% endif %}</p></div>{% endif %}
+                {% if book.get('isbn') %}<div><p class="detail-label">ISBN</p><p class="detail-value">{{ book['isbn'] }}</p></div>{% endif %}
+                {% if book.get('publication_year') %}<div><p class="detail-label">Published</p><p class="detail-value">{{ book['publication_year'] }}</p></div>{% endif %}
+                {% if book.get('page_count') %}<div><p class="detail-label">Pages</p><p class="detail-value">{{ book['page_count'] }}</p></div>{% endif %}
               </div>
 
               {% if book.get('tags') %}
@@ -157,37 +108,57 @@
               {% endif %}
 
               <div class="detail-description">
-                <p class="detail-label">Description</p>
+                <p class="detail-label">Synopsis</p>
                 <p>{{ book['description'] or 'No description available for this book.' }}</p>
               </div>
 
               <div class="detail-actions">
-                <a href="{{ url_for('read_book', book_id=book['id']) }}" class="primary-button">📖 Open Reader Studio</a>
-                <button type="button" class="ghost-button preview-trigger" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}">👁️ Quick Preview</button>
-                <a href="{{ url_for('download_book', book_id=book['id']) }}" class="secondary-button" download>📥 Download</a>
+                <a href="{{ url_for('read_book', book_id=book['id']) }}" class="primary-button">📖 Read Now</a>
+                {% if book.get('allow_download', True) or session.get('is_admin') %}
+                  <a href="{{ url_for('download_book', book_id=book['id']) }}" class="secondary-button" download>📥 Download</a>
+                {% endif %}
+                <button type="button" class="bookmark-btn" data-book-id="{{ book['id'] }}" aria-label="Favorite book">♡</button>
                 <button type="button" class="ghost-button share-book-btn" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}">🔗 Share</button>
-                <a href="{{ url_for('home') }}" class="ghost-button">Back to Library</a>
+                {% if logged_in %}
+                  <form method="post" action="{{ url_for('follow_author') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <input type="hidden" name="author_name" value="{{ book['author'] or 'Unknown Author' }}" />
+                    {% if book.get('creator_id') %}<input type="hidden" name="creator_id" value="{{ book['creator_id'] }}" />{% endif %}
+                    <button type="submit" class="ghost-button">{{ '✓ Following Author' if is_following_author else '+ Follow Author' }} ({{ author_follower_count }})</button>
+                  </form>
+                  <button type="button" class="ghost-button" onclick="document.getElementById('report-modal').classList.remove('hidden')">🚩 Report</button>
+                {% endif %}
               </div>
+
+              {% if logged_in and user_shelves %}
+                <form method="post" action="{{ url_for('add_to_shelf', shelf_id=user_shelves[0]['id']) }}" id="add-shelf-quick-form" style="margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <input type="hidden" name="book_id" value="{{ book['id'] }}" />
+                  <select onchange="document.getElementById('add-shelf-quick-form').action='/shelves/' + this.value + '/add'" style="max-width: 240px;">
+                    {% for sh in user_shelves %}
+                      <option value="{{ sh['id'] }}">{{ sh['name'] }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="ghost-button small">+ Add to Personal Shelf</button>
+                </form>
+              {% endif %}
             </div>
           </div>
         </div>
 
-        <!-- About Author Section -->
         <div class="detail-card" style="margin-top: 24px;">
           <h2>✍️ About the Author</h2>
           <div class="author-card-top" style="margin-bottom: 12px;">
             <span class="profile-avatar-sm">{{ (book['author'] or 'UA')[:2]|upper }}</span>
             <div>
               <h3 style="margin: 0; font-family: var(--font-serif);">{{ book['author'] or 'Unknown Author' }}</h3>
-              <p class="author-meta-line" style="margin: 2px 0 0;">Author of {{ book['title'] }}</p>
+              <p class="author-meta-line">{{ author_follower_count }} followers • Author of {{ book['title'] }}</p>
             </div>
           </div>
-          <p class="author-bio-text" style="margin-bottom: 0;">
-            {{ book['about_author'] or ((book['author'] or 'This author') ~ ' has contributed "' ~ book['title'] ~ '" to the LitVerse Digital Library collection.') }}
-          </p>
+          <p class="author-bio-text">{{ book['about_author'] or (creator_profile['bio'] if creator_profile else '') or ((book['author'] or 'This author') ~ ' contributed "' ~ book['title'] ~ '" to LitVerse.') }}</p>
           {% if author_books %}
             <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--stroke);">
-              <p class="detail-label" style="margin-bottom: 10px;">More Books by {{ book['author'] }}</p>
+              <p class="detail-label" style="margin-bottom: 10px;">More Works by {{ book['author'] }}</p>
               <div class="author-books-chips">
                 {% for ab in author_books %}
                   <a href="{{ url_for('book_details', book_id=ab['id']) }}" class="author-book-chip">📖 {{ ab['title'] }}</a>
@@ -197,70 +168,107 @@
           {% endif %}
         </div>
 
-        <!-- Rating & Reviews Section -->
-        <div class="detail-card reviews-card" style="margin-top: 24px;">
-          <h2>Student Reviews & Ratings</h2>
-          {% if logged_in %}
-            <form method="post" action="{{ url_for('submit_review', book_id=book['id']) }}" class="stacked-form" style="margin-bottom: 28px;">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-              <label>
-                <span>Your Rating</span>
-                <div class="star-rating-picker">
-                  <input type="radio" id="star5" name="rating" value="5" checked /><label for="star5">★</label>
-                  <input type="radio" id="star4" name="rating" value="4" /><label for="star4">★</label>
-                  <input type="radio" id="star3" name="rating" value="3" /><label for="star3">★</label>
-                  <input type="radio" id="star2" name="rating" value="2" /><label for="star2">★</label>
-                  <input type="radio" id="star1" name="rating" value="1" /><label for="star1">★</label>
+        <div class="lv-two-col" style="margin-top: 24px;">
+          <div class="detail-card reviews-card">
+            <h2>Reviews &amp; Ratings</h2>
+            {% if logged_in %}
+              <form method="post" action="{{ url_for('submit_review', book_id=book['id']) }}" class="stacked-form" style="margin-bottom: 24px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <label>
+                  <span>Your Rating</span>
+                  <div class="star-rating-picker">
+                    <input type="radio" id="star5" name="rating" value="5" checked /><label for="star5">★</label>
+                    <input type="radio" id="star4" name="rating" value="4" /><label for="star4">★</label>
+                    <input type="radio" id="star3" name="rating" value="3" /><label for="star3">★</label>
+                    <input type="radio" id="star2" name="rating" value="2" /><label for="star2">★</label>
+                    <input type="radio" id="star1" name="rating" value="1" /><label for="star1">★</label>
+                  </div>
+                </label>
+                <label><span>Your Review</span><textarea name="comment" rows="3" required placeholder="Share your thoughts..."></textarea></label>
+                <button type="submit" class="primary-button small">Submit Review</button>
+              </form>
+            {% endif %}
+            <div class="reviews-list">
+              {% for rev in reviews %}
+                <div class="review-item">
+                  <div class="review-header">
+                    <strong>{{ rev['user_name'] or 'Reader' }}</strong>
+                    <span class="review-stars">{% for i in range(1, 6) %}<span class="star {% if i <= rev['rating'] %}filled{% endif %}">★</span>{% endfor %}</span>
+                  </div>
+                  <p class="review-comment">{{ rev['comment'] }}</p>
+                  <small class="review-date">{{ rev['created_at'][:10] if rev['created_at'] else '' }}</small>
                 </div>
-              </label>
-              <label>
-                <span>Your Review</span>
-                <textarea name="comment" rows="3" placeholder="Share your thoughts about this book..." required></textarea>
-              </label>
-              <button type="submit" class="primary-button small">Submit Review</button>
-            </form>
-          {% else %}
-            <p class="empty-state">Please <a href="{{ url_for('home') }}">log in</a> to submit a review.</p>
-          {% endif %}
+              {% else %}
+                <p class="empty-state">No reviews yet.</p>
+              {% endfor %}
+            </div>
+          </div>
 
-          <div class="reviews-list">
-            {% for rev in reviews %}
-              <div class="review-item">
-                <div class="review-header">
-                  <strong>{{ rev['user_name'] or 'Student' }}</strong>
-                  <span class="review-stars">
-                    {% for i in range(1, 6) %}
-                      <span class="star {% if i <= rev['rating'] %}filled{% endif %}">★</span>
-                    {% endfor %}
-                  </span>
+          <div class="detail-card">
+            <h2>💬 Reader Discussions</h2>
+            {% if logged_in %}
+              <form method="post" action="{{ url_for('post_book_comment', book_id=book['id']) }}" class="stacked-form" style="margin-bottom: 20px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <textarea name="content" rows="3" required placeholder="Discuss themes, chapters, or study tips..."></textarea>
+                <button type="submit" class="secondary-button small">Post Discussion</button>
+              </form>
+            {% endif %}
+            <div class="reviews-list">
+              {% for c in comments %}
+                <div class="review-item">
+                  <div class="review-header"><strong>{{ c['user_name'] or 'Reader' }}</strong></div>
+                  <p class="review-comment">{{ c['content'] }}</p>
+                  <small class="review-date">{{ c['created_at'][:10] if c['created_at'] else '' }}</small>
                 </div>
-                <p class="review-comment">{{ rev['comment'] }}</p>
-                <small class="review-date">{{ rev['created_at'][:10] if rev['created_at'] else '' }}</small>
-              </div>
-            {% else %}
-              <p class="empty-state">No reviews submitted yet. Be the first to review this book!</p>
-            {% endfor %}
+              {% else %}
+                <p class="empty-state">No discussion comments yet.</p>
+              {% endfor %}
+            </div>
           </div>
         </div>
+
+        {% if related_books %}
+          <section class="panel active" style="margin-top: 24px;">
+            <div class="panel-inner">
+              <h2>Related Books</h2>
+              <div class="lv-horizontal-shelf">
+                {% for book in related_books %}
+                  {% include '_book_card.html' %}
+                {% endfor %}
+              </div>
+            </div>
+          </section>
+        {% endif %}
       </main>
       {% include '_footer.html' %}
     </div>
 
-    <!-- Preview Modal -->
-    <div id="preview-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-box preview-modal-box">
-        <div class="modal-header">
-          <h3 id="modal-title">Book Preview</h3>
-          <div class="modal-header-actions">
-            <a id="preview-newtab-btn" href="#" target="_blank" class="ghost-button small">↗ Open in Tab</a>
-            <button type="button" class="modal-close" id="close-preview-modal" aria-label="Close modal">&times;</button>
+    {% if logged_in %}
+      <div id="report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width: 460px;">
+          <div class="modal-header">
+            <h3>Report Content</h3>
+            <button type="button" class="modal-close" onclick="document.getElementById('report-modal').classList.add('hidden')">&times;</button>
+          </div>
+          <div class="modal-body">
+            <form method="post" action="{{ url_for('report_book_content', book_id=book['id']) }}" class="stacked-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <label>
+                <span>Reason *</span>
+                <select name="reason" required>
+                  <option value="Copyright / Unauthorized Upload">Copyright / Unauthorized Upload</option>
+                  <option value="Broken or Unreadable File">Broken or Unreadable File</option>
+                  <option value="Wrong Language / Metadata">Wrong Language / Metadata</option>
+                  <option value="Inappropriate Content">Inappropriate Content</option>
+                </select>
+              </label>
+              <label><span>Additional Details</span><textarea name="details" rows="3" placeholder="Provide details for our moderation team..."></textarea></label>
+              <button type="submit" class="primary-button">Submit Report</button>
+            </form>
           </div>
         </div>
-        <div class="modal-body">
-          <iframe id="preview-frame" src="" title="Document Preview"></iframe>
-        </div>
       </div>
-    </div>
-{% include '_install_modal.html' %}
+    {% endif %}
+    {% include '_install_modal.html' %}
   </body>
 </html>

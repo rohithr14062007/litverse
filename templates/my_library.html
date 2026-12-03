@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>My Library | LitVerse</title>
+  </head>
+  <body data-logged-in="true" data-user-states='{{ (user_states or {"bookmarks": [], "statuses": {}, "progress": {}}) | tojson }}'>
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <section class="lv-page-header">
+        <div>
+          <span class="hero-badge">✦ Personal Reading Space</span>
+          <h1>My Library &amp; Shelves</h1>
+          <p class="meta">Organize custom shelves, resume your books, and review your reading statistics.</p>
+        </div>
+      </section>
+
+      <section class="stats-grid" style="margin-bottom: 22px;">
+        <div class="stat-card"><span>Favorites</span><strong>{{ stats['favorites'] }}</strong></div>
+        <div class="stat-card"><span>Reading</span><strong>{{ stats['reading'] }}</strong></div>
+        <div class="stat-card"><span>Want to Read</span><strong>{{ stats['want'] }}</strong></div>
+        <div class="stat-card"><span>Completed</span><strong>{{ stats['completed'] }}</strong></div>
+        <div class="stat-card"><span>Downloads</span><strong>{{ stats['downloads'] }}</strong></div>
+        <div class="stat-card"><span>Custom Shelves</span><strong>{{ stats['shelves'] }}</strong></div>
+      </section>
+
+      <nav class="admin-tabs" aria-label="My Library sections">
+        <button type="button" class="settings-tab admin-tab {% if active_tab == 'favorites' %}active{% endif %}" data-target="lib-favorites">❤️ Favorites ({{ stats['favorites'] }})</button>
+        <button type="button" class="settings-tab admin-tab {% if active_tab == 'reading' %}active{% endif %}" data-target="lib-reading">📖 Currently Reading ({{ stats['reading'] }})</button>
+        <button type="button" class="settings-tab admin-tab {% if active_tab == 'want' %}active{% endif %}" data-target="lib-want">📌 Want to Read ({{ stats['want'] }})</button>
+        <button type="button" class="settings-tab admin-tab {% if active_tab == 'completed' %}active{% endif %}" data-target="lib-completed">✅ Completed ({{ stats['completed'] }})</button>
+        <button type="button" class="settings-tab admin-tab {% if active_tab == 'shelves' %}active{% endif %}" data-target="lib-shelves">🗂️ Custom Shelves ({{ stats['shelves'] }})</button>
+        <button type="button" class="settings-tab admin-tab {% if active_tab == 'history' %}active{% endif %}" data-target="lib-history">🕒 Reading History</button>
+        <button type="button" class="settings-tab admin-tab {% if active_tab == 'downloads' %}active{% endif %}" data-target="lib-downloads">📥 Downloads ({{ stats['downloads'] }})</button>
+      </nav>
+
+      <section id="lib-favorites" class="settings-panel panel {% if active_tab == 'favorites' %}active{% endif %}">
+        <div class="panel-inner">
+          <h2>My Favorites</h2>
+          {% if favorites %}
+            <div class="lv-cards-grid">{% for book in favorites %}{% include '_book_card.html' %}{% endfor %}</div>
+          {% else %}<p class="empty-state">No favorite books yet. Tap ♡ on any title to save it here.</p>{% endif %}
+        </div>
+      </section>
+
+      <section id="lib-reading" class="settings-panel panel {% if active_tab == 'reading' %}active{% endif %}">
+        <div class="panel-inner">
+          <h2>Currently Reading</h2>
+          {% if reading %}
+            <div class="lv-cards-grid">{% for book in reading %}{% include '_book_card.html' %}{% endfor %}</div>
+          {% else %}<p class="empty-state">You have no books marked as Currently Reading.</p>{% endif %}
+        </div>
+      </section>
+
+      <section id="lib-want" class="settings-panel panel {% if active_tab == 'want' %}active{% endif %}">
+        <div class="panel-inner">
+          <h2>Want to Read</h2>
+          {% if want_to_read %}
+            <div class="lv-cards-grid">{% for book in want_to_read %}{% include '_book_card.html' %}{% endfor %}</div>
+          {% else %}<p class="empty-state">No books on your Want to Read list yet.</p>{% endif %}
+        </div>
+      </section>
+
+      <section id="lib-completed" class="settings-panel panel {% if active_tab == 'completed' %}active{% endif %}">
+        <div class="panel-inner">
+          <h2>Completed Books</h2>
+          {% if completed %}
+            <div class="lv-cards-grid">{% for book in completed %}{% include '_book_card.html' %}{% endfor %}</div>
+          {% else %}<p class="empty-state">You haven't marked any books as completed yet.</p>{% endif %}
+        </div>
+      </section>
+
+      <section id="lib-shelves" class="settings-panel panel {% if active_tab == 'shelves' %}active{% endif %}">
+        <div class="panel-inner">
+          <h2>Personal Collections &amp; Custom Shelves</h2>
+          <form method="post" action="{{ url_for('create_shelf') }}" class="stacked-form" style="margin-bottom: 26px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <div class="details-grid">
+              <label>
+                <span>New Shelf Name *</span>
+                <input type="text" name="name" placeholder="e.g. My Engineering Books, Favourite Manga, Tamil Novels" required />
+              </label>
+              <label>
+                <span>Description</span>
+                <input type="text" name="description" placeholder="Optional shelf notes" />
+              </label>
+            </div>
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" name="is_public" style="width: auto;" />
+              <span>Share this reading list publicly in Community</span>
+            </label>
+            <button type="submit" class="primary-button small">+ Create Shelf</button>
+          </form>
+
+          {% if shelves %}
+            <div class="lv-shelves-list">
+              {% for sh in shelves %}
+                <div class="lv-shelf-manage-card">
+                  <div class="section-header">
+                    <div>
+                      <h3>{{ sh['name'] }} {% if sh.get('is_public') %}<span class="tag">Public List</span>{% endif %}</h3>
+                      {% if sh.get('description') %}<p class="meta">{{ sh['description'] }}</p>{% endif %}
+                    </div>
+                    <form method="post" action="{{ url_for('delete_shelf', shelf_id=sh['id']) }}" onsubmit="return confirm('Delete shelf {{ sh['name'] }}?');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <button type="submit" class="secondary-button small danger">Delete Shelf</button>
+                    </form>
+                  </div>
+
+                  <form method="post" action="{{ url_for('add_to_shelf', shelf_id=sh['id']) }}" class="inline-form" style="margin-bottom: 14px; display: flex; gap: 8px; flex-wrap: wrap;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <select name="book_id" required style="max-width: 340px;">
+                      <option value="">Add a book to {{ sh['name'] }}...</option>
+                      {% for ab in all_books %}
+                        <option value="{{ ab['id'] }}">{{ ab['title'] }} ({{ ab['language'] or 'English' }})</option>
+                      {% endfor %}
+                    </select>
+                    <button type="submit" class="primary-button small">+ Add Book</button>
+                  </form>
+
+                  {% if sh['books'] %}
+                    <div class="lv-cards-grid">
+                      {% for book in sh['books'] %}
+                        <div>
+                          {% include '_book_card.html' %}
+                          <form method="post" action="{{ url_for('remove_from_shelf', shelf_id=sh['id']) }}" style="margin-top: 6px;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                            <input type="hidden" name="book_id" value="{{ book['id'] }}" />
+                            <button type="submit" class="ghost-button small" style="width: 100%;">Remove from shelf</button>
+                          </form>
+                        </div>
+                      {% endfor %}
+                    </div>
+                  {% else %}
+                    <p class="empty-state">No books in this shelf yet.</p>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="empty-state">Create your first custom shelf above to organize your reading lists.</p>
+          {% endif %}
+        </div>
+      </section>
+
+      <section id="lib-history" class="settings-panel panel {% if active_tab == 'history' %}active{% endif %}">
+        <div class="panel-inner">
+          <h2>Reading History</h2>
+          {% if reading_history %}
+            <div class="table-wrap">
+              <table class="student-table">
+                <thead><tr><th>Book</th><th>Language</th><th>Last Page</th><th>Progress</th><th>Last Opened</th><th>Action</th></tr></thead>
+                <tbody>
+                  {% for item in reading_history %}
+                    <tr>
+                      <td><a href="{{ url_for('book_details', book_id=item['id']) }}">{{ item['title'] }}</a></td>
+                      <td>{{ item.get('language') or 'English' }}</td>
+                      <td>Page {{ item['last_page'] }}</td>
+                      <td>{{ item['progress_pct'] }}%</td>
+                      <td>{{ item['last_opened_at'][:16].replace('T', ' ') if item['last_opened_at'] else '—' }}</td>
+                      <td><a href="{{ url_for('read_book', book_id=item['id']) }}" class="primary-button small">Resume</a></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}<p class="empty-state">Open any book in Reader Studio to track your reading history.</p>{% endif %}
+        </div>
+      </section>
+
+      <section id="lib-downloads" class="settings-panel panel {% if active_tab == 'downloads' %}active{% endif %}">
+        <div class="panel-inner">
+          <h2>My Downloads</h2>
+          {% if downloads %}
+            <div class="table-wrap">
+              <table class="student-table">
+                <thead><tr><th>Book</th><th>Author</th><th>Category</th><th>Date</th></tr></thead>
+                <tbody>
+                  {% for item in downloads %}
+                    <tr>
+                      <td><a href="{{ url_for('book_details', book_id=item['book_id']) }}">{{ item['book_title'] }}</a></td>
+                      <td>{{ item['author'] or 'Unknown Author' }}</td>
+                      <td>{{ item['category_name'] or 'General' }}</td>
+                      <td>{{ item['downloaded_at'][:16].replace('T', ' ') if item['downloaded_at'] else '—' }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}<p class="empty-state">You have not downloaded any books yet.</p>{% endif %}
+        </div>
+      </section>
+
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>

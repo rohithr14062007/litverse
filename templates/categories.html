@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>Categories &amp; Subjects | LitVerse</title>
+  </head>
+  <body data-logged-in="{{ 'true' if logged_in else 'false' }}" data-user-states='{{ (user_states or {"bookmarks": [], "statuses": {}, "progress": {}}) | tojson }}'>
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      <section class="lv-page-header">
+        <div>
+          <span class="hero-badge">✦ Curated Taxonomy</span>
+          <h1>{{ selected_cat['name'] if selected_cat else 'Library Categories & Subcategories' }}</h1>
+          <p class="meta">Browse textbooks, literature, fiction, manga &amp; comics, independent creator works, and knowledge disciplines.</p>
+        </div>
+        {% if selected_slug %}
+          <a href="{{ url_for('categories_page') }}" class="ghost-button small">All Categories</a>
+        {% endif %}
+      </section>
+
+      <section class="lv-taxonomy-grid">
+        {% for cat in categories %}
+          <div class="lv-taxonomy-card {% if selected_cat and selected_cat['id'] == cat['id'] %}active{% endif %}">
+            <div class="lv-taxonomy-head">
+              <h3><a href="{{ url_for('categories_page', slug=cat['name']|slugify) }}">{{ cat['name'] }}</a></h3>
+              <a href="{{ url_for('discover_page', category=cat['name']) }}" class="text-link-btn">Filter →</a>
+            </div>
+            <div class="lv-sub-chips">
+              {% for sub in sub_by_cat.get(cat['id'], []) %}
+                <a href="{{ url_for('discover_page', category=cat['name'], subcategory=sub['name']) }}" class="lv-sub-chip">{{ sub['name'] }}</a>
+              {% else %}
+                <span class="meta">General collection</span>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      </section>
+
+      <section class="panel active" style="margin-top: 24px;">
+        <div class="panel-inner">
+          <div class="section-header">
+            <h2>{{ selected_cat['name'] if selected_cat else 'Catalog Titles' }}</h2>
+            <span class="section-badge">{{ books|length }} titles</span>
+          </div>
+          {% if books %}
+            <div class="lv-cards-grid">
+              {% for book in books %}
+                {% include '_book_card.html' %}
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="lv-empty-box">
+              <h3>No books in this category yet</h3>
+              <p>Upload works under this category from Admin Dashboard or Creator Hub.</p>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>

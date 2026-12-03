@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>Discover Catalog | LitVerse</title>
+  </head>
+  <body data-logged-in="{{ 'true' if logged_in else 'false' }}" data-user-states='{{ (user_states or {"bookmarks": [], "statuses": {}, "progress": {}}) | tojson }}'>
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      <section class="lv-page-header">
+        <div>
+          <span class="hero-badge">✦ Advanced Discovery</span>
+          <h1>Explore the Global Catalog</h1>
+          <p class="meta">Search across titles, original scripts, ISBNs, authors, publishers, series, and languages.</p>
+        </div>
+        <span class="section-badge">{{ total_results }} {{ 'result' if total_results == 1 else 'results' }}</span>
+      </section>
+
+      <section class="panel active">
+        <div class="panel-inner">
+          <form method="get" action="{{ url_for('discover_page') }}" class="lv-advanced-filter-grid">
+            <input type="search" name="q" value="{{ filters['q'] }}" placeholder="Title, original title, ISBN, series, tags, publisher..." />
+            <select name="category" aria-label="Category">
+              <option value="">All Categories</option>
+              {% for cat in categories %}
+                <option value="{{ cat['name'] }}" {% if filters['category']|lower == cat['name']|lower %}selected{% endif %}>{{ cat['name'] }}</option>
+              {% endfor %}
+            </select>
+            <select name="subcategory" aria-label="Subcategory">
+              <option value="">All Subcategories</option>
+              {% for sub in subcategories %}
+                <option value="{{ sub['name'] }}" {% if filters['subcategory']|lower == sub['name']|lower %}selected{% endif %}>{{ sub['name'] }}</option>
+              {% endfor %}
+            </select>
+            <select name="language" aria-label="Book language">
+              <option value="">All Languages</option>
+              {% for lg in languages %}
+                <option value="{{ lg['name'] }}" {% if filters['language']|lower == lg['name']|lower %}selected{% endif %}>{{ lg['name'] }} ({{ lg['native_name'] }})</option>
+              {% endfor %}
+            </select>
+            <select name="type" aria-label="Book type">
+              <option value="">All Formats / Types</option>
+              {% for bt in book_types_list %}
+                <option value="{{ bt }}" {% if filters['type']|lower == bt|lower %}selected{% endif %}>{{ bt }}</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="author" value="{{ filters['author'] }}" placeholder="Author name" />
+            <input type="number" name="year" value="{{ filters['year'] }}" placeholder="Year (e.g. 2024)" min="1000" max="2100" />
+            <select name="min_rating" aria-label="Minimum rating">
+              <option value="">Any Rating</option>
+              <option value="4" {% if filters['min_rating'] == 4 %}selected{% endif %}>4.0+ Stars</option>
+              <option value="3" {% if filters['min_rating'] == 3 %}selected{% endif %}>3.0+ Stars</option>
+            </select>
+            <select name="sort" aria-label="Sort by">
+              <option value="recent" {% if filters['sort'] == 'recent' %}selected{% endif %}>Recently Added</option>
+              <option value="downloads" {% if filters['sort'] == 'downloads' %}selected{% endif %}>Most Popular</option>
+              <option value="rating" {% if filters['sort'] == 'rating' %}selected{% endif %}>Highest Rated</option>
+              <option value="title" {% if filters['sort'] == 'title' %}selected{% endif %}>Title (A–Z)</option>
+              <option value="author" {% if filters['sort'] == 'author' %}selected{% endif %}>Author (A–Z)</option>
+            </select>
+            <div style="display: flex; gap: 8px;">
+              <button type="submit" class="primary-button small">Apply Filters</button>
+              <a href="{{ url_for('discover_page') }}" class="ghost-button small">Reset</a>
+            </div>
+          </form>
+
+          {% if books %}
+            <div class="lv-cards-grid">
+              {% for book in books %}
+                {% include '_book_card.html' %}
+              {% endfor %}
+            </div>
+
+            {% if total_pages > 1 %}
+              <div class="lv-pagination">
+                {% if page > 1 %}
+                  <a href="{{ url_for('discover_page', q=filters['q'], category=filters['category'], subcategory=filters['subcategory'], language=filters['language'], type=filters['type'], author=filters['author'], year=filters['year'], min_rating=filters['min_rating'], sort=filters['sort'], featured=filters['featured'], page=page-1) }}" class="ghost-button small">← Previous</a>
+                {% endif %}
+                <span class="section-badge">Page {{ page }} of {{ total_pages }}</span>
+                {% if page < total_pages %}
+                  <a href="{{ url_for('discover_page', q=filters['q'], category=filters['category'], subcategory=filters['subcategory'], language=filters['language'], type=filters['type'], author=filters['author'], year=filters['year'], min_rating=filters['min_rating'], sort=filters['sort'], featured=filters['featured'], page=page+1) }}" class="ghost-button small">Next →</a>
+                {% endif %}
+              </div>
+            {% endif %}
+          {% else %}
+            <div class="lv-empty-box">
+              <h3>No matching titles found</h3>
+              <p>Try clearing one of your filters, searching by a different language, or requesting this book in the library.</p>
+              <div class="button-row" style="justify-content: center;">
+                <a href="{{ url_for('discover_page') }}" class="secondary-button small">View All Titles</a>
+                <a href="{{ url_for('home', section='requests') }}" class="primary-button small">Request a Book</a>
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>

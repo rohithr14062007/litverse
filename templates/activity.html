@@ -1,52 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-    <meta name="theme-color" content="#0b0f14" />
-    <meta name="csrf-token" content="{{ csrf_token() }}" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="LitVerse" />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}" />
+    {% include '_head_assets.html' %}
     <title>Recent Activity | LitVerse</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
-    <script defer src="{{ url_for('static', filename='script.js', v='13') }}"></script>
   </head>
   <body>
+    {% include '_nav.html' %}
     <div class="page-shell activity-shell">
-      <header class="topbar">
-        <div class="brand-block" onclick="window.location.href='{{ url_for('home') }}'" style="cursor: pointer;">
-          <div class="brand-mark">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"></path>
-              <path d="M6.5 6H20"></path>
-              <path d="M6.5 10H20"></path>
-            </svg>
-          </div>
-          <div>
-            <p class="eyebrow">Digital library</p>
-            <h1>LitVerse</h1>
-          </div>
-        </div>
-
-        <div class="topbar-actions">
-          <button type="button" class="primary-button small install-app-btn" id="install-app-btn" onclick="triggerAppInstall()">📲 Download App</button>
-          <button type="button" class="ghost-button small theme-toggle-btn" id="theme-toggle" aria-label="Toggle theme">🌙 Dark</button>
-          <a href="{{ url_for('home') }}" class="ghost-button small">
-            {% if session.get('is_admin') %}Back to Dashboard{% else %}Back to Library{% endif %}
-          </a>
-          {% if session.get('is_admin') %}
-            <a href="{{ url_for('export_downloads') }}" class="secondary-button small">📥 Export Downloads CSV</a>
-          {% endif %}
-          <a href="{{ url_for('logout') }}" class="ghost-button small">Log out</a>
-        </div>
-      </header>
 
       <main class="activity-main-page">
         <section class="panel active" style="max-width: 980px; margin: 0 auto;">

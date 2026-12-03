@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>Independent Creator Hub | LitVerse</title>
+  </head>
+  <body data-logged-in="true">
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <section class="lv-page-header">
+        <div>
+          <span class="hero-badge">✦ Independent Publishing</span>
+          <h1>LitVerse Creator Hub</h1>
+          <p class="meta">Publish original books, webtoons, manga, comics, poetry, and academic guides to global readers.</p>
+        </div>
+        {% if creator %}
+          <a href="{{ url_for('creator_profile_page', creator_id=creator['id']) }}" class="secondary-button small">View Public Profile →</a>
+        {% endif %}
+      </section>
+
+      {% if is_creator or creator %}
+        <section class="stats-grid" style="margin-bottom: 24px;">
+          <div class="stat-card"><span>Published Works</span><strong>{{ my_books|length }}</strong></div>
+          <div class="stat-card"><span>Total Downloads</span><strong>{{ total_downloads }}</strong></div>
+          <div class="stat-card"><span>Followers</span><strong>{{ followers }}</strong></div>
+          <div class="stat-card"><span>Verification</span><strong>{{ 'Verified' if creator and creator.get('is_verified') else 'Active' }}</strong></div>
+        </section>
+
+        <div class="lv-two-col">
+          <section class="panel active">
+            <div class="panel-inner">
+              <h2>Publish Original Work</h2>
+              <p class="meta" style="margin-bottom: 16px;">Submissions undergo moderation review before appearing in the public catalog.</p>
+              <form method="post" action="{{ url_for('creator_publish') }}" enctype="multipart/form-data" class="stacked-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <label>
+                  <span>Title *</span>
+                  <input type="text" name="title" required placeholder="Book or comic title" />
+                </label>
+                <label>
+                  <span>Original / Native Script Title (Optional)</span>
+                  <input type="text" name="original_title" placeholder="Original title in Tamil, Japanese, Arabic, etc." />
+                </label>
+                <div class="details-grid">
+                  <label>
+                    <span>Language *</span>
+                    <select name="language">
+                      {% for lg in languages %}
+                        <option value="{{ lg['name'] }}">{{ lg['name'] }} ({{ lg['native_name'] }})</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Format / Type</span>
+                    <select name="book_type">
+                      {% for bt in book_types_list %}
+                        <option value="{{ bt }}" {% if bt == 'Independent Publication' %}selected{% endif %}>{{ bt }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Category *</span>
+                    <select name="category_id">
+                      {% for cat in categories %}
+                        <option value="{{ cat['id'] }}">{{ cat['name'] }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Subcategory</span>
+                    <select name="subcategory_id">
+                      <option value="">Optional subcategory</option>
+                      {% for sub in subcategories %}
+                        <option value="{{ sub['id'] }}">{{ sub['name'] }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Series Name (Optional)</span>
+                    <input type="text" name="series_name" placeholder="e.g. Chronicles of Dawn" />
+                  </label>
+                  <label>
+                    <span>Volume / Chapter #</span>
+                    <input type="text" name="volume_number" placeholder="e.g. Vol. 1" />
+                  </label>
+                </div>
+                <label>
+                  <span>Tags</span>
+                  <input type="text" name="tags" placeholder="fantasy, original, webtoon, tamil" />
+                </label>
+                <label>
+                  <span>Description *</span>
+                  <textarea name="description" rows="4" required placeholder="Synopsis and reading notes..."></textarea>
+                </label>
+                <label>
+                  <span>Book / Comic File (PDF, EPUB, CBZ/ZIP, Images, TXT) *</span>
+                  <input type="file" name="file" required />
+                </label>
+                <label>
+                  <span>Cover Artwork (PNG / JPG / WEBP)</span>
+                  <input type="file" name="cover" accept="image/png,image/jpeg,image/webp,image/gif" />
+                </label>
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                  <input type="checkbox" name="allow_download" checked style="width: auto;" />
+                  <span>Allow readers to download this file</span>
+                </label>
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                  <input type="checkbox" name="rights_confirmed" required style="width: auto;" />
+                  <span>I confirm that I own the rights or have distribution permission for this work. *</span>
+                </label>
+                <button type="submit" class="primary-button">Submit Publication</button>
+              </form>
+            </div>
+          </section>
+
+          <section class="panel active">
+            <div class="panel-inner">
+              <h2>Creator Profile Settings</h2>
+              <form method="post" action="{{ url_for('creator_update_profile') }}" enctype="multipart/form-data" class="stacked-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <label>
+                  <span>Pen Name / Studio Name *</span>
+                  <input type="text" name="pen_name" value="{{ creator['pen_name'] if creator else (current_user['name'] if current_user else '') }}" required />
+                </label>
+                <label>
+                  <span>Languages</span>
+                  <input type="text" name="languages" value="{{ creator['languages'] if creator else 'English' }}" placeholder="English, Tamil, Japanese" />
+                </label>
+                <label>
+                  <span>Biography</span>
+                  <textarea name="bio" rows="4" placeholder="Tell readers about your writing and art...">{{ creator['bio'] if creator else '' }}</textarea>
+                </label>
+                <label>
+                  <span>Website / Portfolio URL</span>
+                  <input type="url" name="website_url" value="{{ creator['website_url'] if creator else '' }}" placeholder="https://..." />
+                </label>
+                <label>
+                  <span>Social Handles</span>
+                  <input type="text" name="social_links" value="{{ creator['social_links'] if creator else '' }}" placeholder="@handle on X, Instagram, etc." />
+                </label>
+                <label>
+                  <span>Profile Picture (PNG / JPG / WEBP)</span>
+                  <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" />
+                </label>
+                <button type="submit" class="secondary-button">Save Creator Profile</button>
+              </form>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel active" style="margin-top: 24px;">
+          <div class="panel-inner">
+            <h2>My Publications</h2>
+            {% if my_books %}
+              <div class="table-wrap">
+                <table class="student-table">
+                  <thead><tr><th>Title</th><th>Language</th><th>Type</th><th>Status</th><th>Downloads</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    {% for b in my_books %}
+                      <tr>
+                        <td><a href="{{ url_for('book_details', book_id=b['id']) }}">{{ b['title'] }}</a></td>
+                        <td>{{ b.get('language') or 'English' }}</td>
+                        <td>{{ b.get('book_type') or 'Book' }}</td>
+                        <td><span class="request-status-badge status-{{ b.get('approval_status') or 'approved' }}">{{ (b.get('approval_status') or 'approved')|title }}</span></td>
+                        <td>{{ b.get('download_count') or 0 }}</td>
+                        <td>
+                          <form method="post" action="{{ url_for('creator_delete_book', book_id=b['id']) }}" onsubmit="return confirm('Delete {{ b['title'] }}?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                            <button type="submit" class="secondary-button small danger">Delete</button>
+                          </form>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% else %}
+              <p class="empty-state">You haven't published any titles yet.</p>
+            {% endif %}
+          </div>
+        </section>
+      {% else %}
+        <section class="panel active" style="max-width: 720px; margin: 0 auto;">
+          <div class="panel-inner">
+            <h2>Apply to Publish as an Independent Creator</h2>
+            <p class="meta" style="margin-bottom: 18px;">Only original works or properly licensed publications may be published on LitVerse.</p>
+            <form method="post" action="{{ url_for('creator_apply') }}" class="stacked-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <div class="details-grid">
+                <label>
+                  <span>Pen Name / Creator Name *</span>
+                  <input type="text" name="pen_name" value="{{ current_user['name'] if current_user else '' }}" required />
+                </label>
+                <label>
+                  <span>Creator Type</span>
+                  <select name="creator_type">
+                    <option value="Independent Author">Independent Author</option>
+                    <option value="Independent Artist / Illustrator">Independent Artist / Illustrator</option>
+                    <option value="Manga / Webtoon Creator">Manga / Webtoon Creator</option>
+                    <option value="Academic / Educator">Academic / Educator</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Primary Languages</span>
+                  <input type="text" name="languages" value="English" placeholder="e.g. English, Tamil, Japanese" />
+                </label>
+                <label>
+                  <span>Portfolio / Sample Link (Optional)</span>
+                  <input type="url" name="portfolio_url" placeholder="https://..." />
+                </label>
+              </div>
+              <label>
+                <span>About Your Work *</span>
+                <textarea name="bio" rows="4" required placeholder="Describe the books, stories, or comics you plan to publish..."></textarea>
+              </label>
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                <input type="checkbox" name="rights_confirmed" required style="width: auto;" />
+                <span>I confirm I will only upload content I own or have explicit permission to distribute. *</span>
+              </label>
+              <button type="submit" class="primary-button">Submit Creator Application</button>
+            </form>
+
+            {% if applications %}
+              <h3 style="margin-top: 28px;">My Applications</h3>
+              <div class="admin-list">
+                {% for app in applications %}
+                  <div class="admin-item compact">
+                    <div>
+                      <h4>{{ app['pen_name'] }} ({{ app['creator_type'] }})</h4>
+                      <p class="meta">{{ app['languages'] }} • {{ app['created_at'][:10] if app['created_at'] else '' }}</p>
+                    </div>
+                    <span class="request-status-badge status-{{ app['status'] }}">{{ app['status']|title }}</span>
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        </section>
+      {% endif %}
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>

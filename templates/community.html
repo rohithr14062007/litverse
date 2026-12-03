@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>Community &amp; Reading Lists | LitVerse</title>
+  </head>
+  <body data-logged-in="{{ 'true' if logged_in else 'false' }}">
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      <section class="lv-page-header">
+        <div>
+          <span class="hero-badge">✦ Global Readers</span>
+          <h1>LitVerse Community</h1>
+          <p class="meta">Discover public reading lists, join book discussions, and explore community-rated recommendations.</p>
+        </div>
+        {% if logged_in %}
+          <a href="{{ url_for('my_library_page', tab='shelves') }}" class="primary-button small">+ Share a Reading List</a>
+        {% endif %}
+      </section>
+
+      {% if announcements %}
+        <section class="panel active" style="margin-bottom: 24px;">
+          <div class="panel-inner">
+            <h2>Library Notice Board</h2>
+            <div class="notices-grid">
+              {% for ann in announcements %}
+                <div class="notice-card">
+                  <span class="notice-badge badge-{{ (ann['badge'] or 'Notice')|slugify }}">{{ ann['badge'] or 'Notice' }}</span>
+                  <h3>{{ ann['title'] }}</h3>
+                  <p>{{ ann['message'] }}</p>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        </section>
+      {% endif %}
+
+      <div class="lv-two-col">
+        <section class="panel active">
+          <div class="panel-inner">
+            <h2>Recent Book Discussions</h2>
+            {% if recent_comments %}
+              <div class="admin-list">
+                {% for c in recent_comments %}
+                  <div class="admin-item compact">
+                    <div>
+                      <strong>{{ c['user_name'] or 'Reader' }}</strong> on <a href="{{ url_for('book_details', book_id=c['book_id']) }}">{{ c['book_title'] }}</a>
+                      <p style="margin-top: 4px;">{{ c['content'] }}</p>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="empty-state">No discussions yet. Visit any book page to start a conversation!</p>
+            {% endif %}
+          </div>
+        </section>
+
+        <section class="panel active">
+          <div class="panel-inner">
+            <h2>Recent Community Reviews</h2>
+            {% if recent_reviews %}
+              <div class="admin-list">
+                {% for r in recent_reviews %}
+                  <div class="admin-item compact">
+                    <div>
+                      <strong>{{ r['user_name'] }}</strong> rated <a href="{{ url_for('book_details', book_id=r['book_id']) }}">{{ r['book_title'] }}</a> <span class="rating-badge">★ {{ r['rating'] }}/5</span>
+                      <p style="margin-top: 4px;">{{ r['comment'] }}</p>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="empty-state">No reviews posted yet.</p>
+            {% endif %}
+          </div>
+        </section>
+      </div>
+
+      <section class="panel active" style="margin-top: 24px;">
+        <div class="panel-inner">
+          <h2>Public Community Reading Lists</h2>
+          {% if public_lists %}
+            <div class="authors-directory-grid">
+              {% for lst in public_lists %}
+                <div class="author-profile-card">
+                  <h3>{{ lst['name'] }}</h3>
+                  <p class="author-meta-line">Curated by {{ lst.get('curator') or 'Reader' }} • {{ lst['books']|length }} books</p>
+                  {% if lst.get('description') %}<p class="author-bio-text">{{ lst['description'] }}</p>{% endif %}
+                  <div class="author-books-chips">
+                    {% for b in lst['books'][:6] %}
+                      <a href="{{ url_for('book_details', book_id=b['id']) }}" class="author-book-chip">📖 {{ b['title'] }}</a>
+                    {% endfor %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="empty-state">No public reading lists shared yet. Create a shelf in My Library and mark it public!</p>
+          {% endif %}
+        </div>
+      </section>
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>

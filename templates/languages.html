@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>Multilingual Library | LitVerse</title>
+  </head>
+  <body data-logged-in="{{ 'true' if logged_in else 'false' }}" data-user-states='{{ (user_states or {"bookmarks": [], "statuses": {}, "progress": {}}) | tojson }}'>
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      <section class="lv-page-header">
+        <div>
+          <span class="hero-badge">✦ One World. Millions of Stories.</span>
+          <h1>{{ (selected_lang['name'] ~ ' (' ~ selected_lang['native_name'] ~ ')') if selected_lang else 'Multilingual Library' }}</h1>
+          <p class="meta">Discover publications across {{ languages|length }} world languages with full Unicode rendering and RTL support.</p>
+        </div>
+        {% if selected_ref %}
+          <a href="{{ url_for('languages_page') }}" class="ghost-button small">All Languages</a>
+        {% endif %}
+      </section>
+
+      <section class="lv-lang-cards-grid">
+        {% for lg in languages %}
+          {% set cnt = lang_counts.get(lg['name']|lower, 0) %}
+          <a href="{{ url_for('languages_page', lang_ref=lg['name']) }}" class="lv-lang-card {% if selected_lang and selected_lang['code'] == lg['code'] %}active{% endif %}" {% if lg.get('is_rtl') %}dir="rtl"{% endif %}>
+            <div class="lv-lang-native">{{ lg['native_name'] }}</div>
+            <div class="lv-lang-meta">
+              <strong>{{ lg['name'] }}</strong>
+              <span>{{ cnt }} {{ 'title' if cnt == 1 else 'titles' }}{% if lg.get('is_rtl') %} • RTL{% endif %}</span>
+            </div>
+          </a>
+        {% endfor %}
+      </section>
+
+      <section class="panel active" style="margin-top: 24px;" {% if selected_lang and selected_lang.get('is_rtl') %}dir="rtl"{% endif %}>
+        <div class="panel-inner">
+          <div class="section-header">
+            <h2>{{ selected_lang['name'] if selected_lang else 'All Language Collections' }}</h2>
+            <span class="section-badge">{{ books|length }} titles</span>
+          </div>
+          {% if books %}
+            <div class="lv-cards-grid">
+              {% for book in books %}
+                {% include '_book_card.html' %}
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="lv-empty-box">
+              <h3>No books published in {{ selected_lang['name'] if selected_lang else 'this language' }} yet</h3>
+              <p>Publish or upload a title in this language to start building this collection.</p>
+            </div>
+          {% endif %}
+        </div>
+      </section>
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>

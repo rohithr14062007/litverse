@@ -220,10 +220,10 @@ function renderFavorites() {
   const noFavMsg = document.getElementById('no-favorites-msg');
   if (!favContainer) return;
 
-  const allBookCards = document.querySelectorAll('#books-grid-container .book-card');
+  const allBookCards = document.querySelectorAll('#books-grid-container .lv-book-card, #books-grid-container .book-card');
   let count = 0;
 
-  favContainer.querySelectorAll('.book-card').forEach((card) => card.remove());
+  favContainer.querySelectorAll('.lv-book-card, .book-card').forEach((card) => card.remove());
 
   allBookCards.forEach((card) => {
     const bid = card.dataset.bookId;
@@ -292,10 +292,22 @@ function populateEditModal(btn) {
   const id = btn.dataset.bookId;
   form.action = `/admin/edit-book/${id}`;
   document.getElementById('edit-book-title').value = btn.dataset.title || '';
+  const origEl = document.getElementById('edit-book-original-title');
+  if (origEl) origEl.value = btn.dataset.originalTitle || '';
   document.getElementById('edit-book-author').value = btn.dataset.author || '';
   const aboutEl = document.getElementById('edit-book-about-author');
   if (aboutEl) aboutEl.value = btn.dataset.aboutAuthor || '';
   document.getElementById('edit-book-category').value = btn.dataset.categoryId || '';
+  const subEl = document.getElementById('edit-book-subcategory');
+  if (subEl) subEl.value = btn.dataset.subcategoryId || '';
+  const typeEl = document.getElementById('edit-book-type');
+  if (typeEl) typeEl.value = btn.dataset.bookType || 'Book';
+  const pubEl = document.getElementById('edit-book-publisher');
+  if (pubEl) pubEl.value = btn.dataset.publisher || '';
+  const serEl = document.getElementById('edit-book-series');
+  if (serEl) serEl.value = btn.dataset.seriesName || '';
+  const volEl = document.getElementById('edit-book-volume');
+  if (volEl) volEl.value = btn.dataset.volumeNumber || '';
   document.getElementById('edit-book-description').value = btn.dataset.description || '';
   const langEl = document.getElementById('edit-book-language');
   if (langEl) langEl.value = btn.dataset.language || 'English';
@@ -581,7 +593,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const selectedCategory = activePill ? activePill.dataset.category : 'ALL';
     const sortVal = sortSelect?.value || 'recent';
 
-    const cards = Array.from(bookGrid.querySelectorAll('.book-card'));
+    const cards = Array.from(bookGrid.querySelectorAll('.lv-book-card, .book-card'));
     let visibleCount = 0;
 
     cards.forEach((card) => {
@@ -625,9 +637,70 @@ document.addEventListener('DOMContentLoaded', () => {
   if (langSelect) langSelect.addEventListener('change', filterAndSortBooks);
   if (sortSelect) sortSelect.addEventListener('change', filterAndSortBooks);
 
-  // Reader Studio controls
+  // Global Header Search Autocomplete & Notifications Dropdown
+  const globalSearchInput = document.getElementById('global-search-input');
+  const suggestBox = document.getElementById('global-search-suggest');
+  if (globalSearchInput && suggestBox) {
+    let suggestTimer = null;
+    globalSearchInput.addEventListener('input', () => {
+      clearTimeout(suggestTimer);
+      const val = globalSearchInput.value.trim();
+      if (!val) {
+        suggestBox.classList.add('hidden');
+        suggestBox.innerHTML = '';
+        return;
+      }
+      suggestTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/search-suggest?q=${encodeURIComponent(val)}`);
+          const data = await res.json();
+          const items = data.suggestions || [];
+          if (!items.length) {
+            suggestBox.classList.add('hidden');
+            return;
+          }
+          suggestBox.innerHTML = '';
+          items.forEach((item) => {
+            const a = document.createElement('a');
+            a.href = item.url;
+            a.className = 'lv-suggest-item';
+            const titleEl = document.createElement('strong');
+            titleEl.textContent = item.label;
+            const subEl = document.createElement('small');
+            subEl.textContent = item.sub || '';
+            a.appendChild(titleEl);
+            a.appendChild(subEl);
+            suggestBox.appendChild(a);
+          });
+          suggestBox.classList.remove('hidden');
+        } catch (e) {}
+      }, 180);
+    });
+    document.addEventListener('click', (e) => {
+      if (!globalSearchInput.contains(e.target) && !suggestBox.contains(e.target)) {
+        suggestBox.classList.add('hidden');
+      }
+    });
+  }
+
+  const notifBtn = document.getElementById('notif-toggle-btn');
+  const notifDrop = document.getElementById('notif-dropdown');
+  if (notifBtn && notifDrop) {
+    notifBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notifDrop.classList.toggle('hidden');
+    });
+    document.addEventListener('click', (e) => {
+      if (!notifDrop.contains(e.target) && e.target !== notifBtn) {
+        notifDrop.classList.add('hidden');
+      }
+    });
+  }
+
+  // Reader Studio controls (PDF, EPUB, Manga/CBZ, TXT, Bookmarks, Notes)
   if (document.body.classList.contains('reader-studio-body')) {
     const bookId = document.body.dataset.bookId;
+    const fileFormat = (document.body.dataset.fileFormat || 'pdf').toLowerCase();
     const modeBtns = document.querySelectorAll('.reader-mode-btn');
     const savedMode = localStorage.getItem('litverse_reader_mode') || 'dark';
     const applyReaderMode = (mode) => {
@@ -644,23 +717,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const pageInput = document.getElementById('reader-last-page');
     const pctInput = document.getElementById('reader-progress-pct');
     const barFill = document.getElementById('reader-progress-bar-fill');
+    const persistProgress = async (page, pct) => {
+      if (pageInput) pageInput.value = page;
+      if (pctInput) pctInput.value = pct;
+      if (barFill) barFill.style.width = `${pct}%`;
+      await syncBookStateToServer(bookId, {
+        last_page: page,
+        progress_pct: pct,
+        reading_status: pct >= 100 ? 'completed' : 'reading',
+      });
+    };
     if (saveProgressBtn && bookId) {
       saveProgressBtn.addEventListener('click', async () => {
         const last_page = Math.max(1, parseInt(pageInput?.value || '1', 10) || 1);
         const progress_pct = Math.max(0, Math.min(100, parseInt(pctInput?.value || '0', 10) || 0));
-        if (barFill) barFill.style.width = `${progress_pct}%`;
-        await syncBookStateToServer(bookId, {
-          last_page,
-          progress_pct,
-          reading_status: progress_pct >= 100 ? 'completed' : 'reading',
-        });
+        await persistProgress(last_page, progress_pct);
         showToast(`📖 Saved page ${last_page} (${progress_pct}%)`);
       });
     }
 
     const readerFsBtn = document.getElementById('reader-fullscreen-btn');
-    const readerViewport = document.getElementById('reader-viewport');
-    if (readerFsBtn && readerViewport) {
+    if (readerFsBtn) {
       readerFsBtn.addEventListener('click', () => {
         if (!document.fullscreenElement) {
           document.documentElement.requestFullscreen?.().catch(() => {});
@@ -669,6 +746,211 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       });
     }
+
+    const drawerToggle = document.getElementById('reader-drawer-toggle');
+    const sideDrawer = document.getElementById('reader-side-drawer');
+    if (drawerToggle && sideDrawer) {
+      drawerToggle.addEventListener('click', () => sideDrawer.classList.toggle('hidden'));
+    }
+
+    // Font Size Controls for EPUB / TXT
+    let readerFontPx = parseInt(localStorage.getItem('litverse_reader_font') || '18', 10);
+    const applyFontSize = () => {
+      const target = document.getElementById('epub-chapter-content') || document.getElementById('txt-reader-content');
+      if (target) target.style.fontSize = `${readerFontPx}px`;
+      localStorage.setItem('litverse_reader_font', String(readerFontPx));
+    };
+    applyFontSize();
+    document.getElementById('reader-font-inc')?.addEventListener('click', () => {
+      readerFontPx = Math.min(30, readerFontPx + 2);
+      applyFontSize();
+    });
+    document.getElementById('reader-font-dec')?.addEventListener('click', () => {
+      readerFontPx = Math.max(13, readerFontPx - 2);
+      applyFontSize();
+    });
+
+    // EPUB Chapter Loader
+    if (fileFormat === 'epub') {
+      const sel = document.getElementById('epub-chapter-select');
+      const contentEl = document.getElementById('epub-chapter-content');
+      let chapters = [];
+      let curIdx = Math.max(0, (parseInt(pageInput?.value || '1', 10) || 1) - 1);
+      const renderChapter = (idx) => {
+        if (!chapters.length || !contentEl) return;
+        curIdx = Math.max(0, Math.min(chapters.length - 1, idx));
+        const ch = chapters[curIdx];
+        contentEl.innerHTML = ch.html;
+        if (sel) sel.value = String(curIdx);
+        const pct = Math.round(((curIdx + 1) / chapters.length) * 100);
+        if (pageInput) pageInput.value = curIdx + 1;
+        if (pctInput) pctInput.value = pct;
+        if (barFill) barFill.style.width = `${pct}%`;
+        contentEl.scrollTop = 0;
+      };
+      fetch(`/api/book/${bookId}/epub-chapters`)
+        .then((r) => r.json())
+        .then((data) => {
+          chapters = data.chapters || [];
+          if (!chapters.length) {
+            if (contentEl) contentEl.textContent = 'No readable chapters found in this EPUB.';
+            return;
+          }
+          if (sel) {
+            sel.innerHTML = '';
+            chapters.forEach((ch, i) => {
+              const opt = document.createElement('option');
+              opt.value = String(i);
+              opt.textContent = `${i + 1}. ${ch.title}`;
+              sel.appendChild(opt);
+            });
+            sel.addEventListener('change', () => renderChapter(parseInt(sel.value, 10)));
+          }
+          renderChapter(curIdx);
+          document.getElementById('epub-prev-btn')?.addEventListener('click', () => renderChapter(curIdx - 1));
+          document.getElementById('epub-next-btn')?.addEventListener('click', () => renderChapter(curIdx + 1));
+        })
+        .catch(() => {
+          if (contentEl) contentEl.textContent = 'Failed to load EPUB chapters.';
+        });
+    }
+
+    // TXT Loader
+    if (fileFormat === 'txt') {
+      const txtEl = document.getElementById('txt-reader-content');
+      fetch(`/preview/${bookId}`)
+        .then((r) => r.text())
+        .then((txt) => { if (txtEl) txtEl.textContent = txt; })
+        .catch(() => { if (txtEl) txtEl.textContent = 'Could not load text file.'; });
+    }
+
+    // Manga / Comics Loader (Scroll / Paged / LTR & RTL / Zoom)
+    if (fileFormat === 'cbz' || fileFormat === 'image') {
+      const stage = document.getElementById('comic-pages-stage');
+      const pagedBar = document.getElementById('comic-paged-bar');
+      const counterEl = document.getElementById('comic-page-counter');
+      let pages = [];
+      let curPage = Math.max(0, (parseInt(pageInput?.value || '1', 10) || 1) - 1);
+      let viewMode = 'vertical';
+      let isRtlManga = document.body.dataset.isRtl === 'true';
+      let zoomPct = 100;
+
+      const renderComic = () => {
+        if (!stage) return;
+        stage.innerHTML = '';
+        stage.className = `lv-comic-stage mode-${viewMode}`;
+        if (!pages.length) {
+          stage.textContent = 'No images found inside this comic archive.';
+          return;
+        }
+        if (viewMode === 'vertical') {
+          pagedBar?.classList.add('hidden');
+          pages.forEach((src, i) => {
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = `Page ${i + 1}`;
+            img.loading = 'lazy';
+            img.style.width = `${zoomPct}%`;
+            stage.appendChild(img);
+          });
+        } else {
+          pagedBar?.classList.remove('hidden');
+          curPage = Math.max(0, Math.min(pages.length - 1, curPage));
+          const img = document.createElement('img');
+          img.src = pages[curPage];
+          img.alt = `Page ${curPage + 1}`;
+          img.style.width = `${zoomPct}%`;
+          stage.appendChild(img);
+          if (counterEl) counterEl.textContent = `${curPage + 1} / ${pages.length}`;
+          const pct = Math.round(((curPage + 1) / pages.length) * 100);
+          if (pageInput) pageInput.value = curPage + 1;
+          if (pctInput) pctInput.value = pct;
+          if (barFill) barFill.style.width = `${pct}%`;
+        }
+      };
+
+      fetch(`/api/book/${bookId}/comic-pages`)
+        .then((r) => r.json())
+        .then((data) => {
+          pages = data.pages || [];
+          renderComic();
+        })
+        .catch(() => { if (stage) stage.textContent = 'Failed to load comic pages.'; });
+
+      document.getElementById('manga-mode-vertical')?.addEventListener('click', (e) => {
+        viewMode = 'vertical';
+        e.target.classList.add('active');
+        document.getElementById('manga-mode-paged')?.classList.remove('active');
+        renderComic();
+      });
+      document.getElementById('manga-mode-paged')?.addEventListener('click', (e) => {
+        viewMode = 'paged';
+        e.target.classList.add('active');
+        document.getElementById('manga-mode-vertical')?.classList.remove('active');
+        renderComic();
+      });
+      const dirBtn = document.getElementById('manga-dir-toggle');
+      if (dirBtn) {
+        dirBtn.textContent = isRtlManga ? 'RTL' : 'LTR';
+        dirBtn.addEventListener('click', () => {
+          isRtlManga = !isRtlManga;
+          dirBtn.textContent = isRtlManga ? 'RTL' : 'LTR';
+          showToast(`Manga direction: ${dirBtn.textContent}`);
+        });
+      }
+      document.getElementById('comic-prev-btn')?.addEventListener('click', () => {
+        curPage += isRtlManga ? 1 : -1;
+        renderComic();
+      });
+      document.getElementById('comic-next-btn')?.addEventListener('click', () => {
+        curPage += isRtlManga ? -1 : 1;
+        renderComic();
+      });
+      document.getElementById('manga-zoom-in')?.addEventListener('click', () => {
+        zoomPct = Math.min(180, zoomPct + 15);
+        renderComic();
+      });
+      document.getElementById('manga-zoom-out')?.addEventListener('click', () => {
+        zoomPct = Math.max(50, zoomPct - 15);
+        renderComic();
+      });
+    }
+
+    // Reader Bookmarks & Notes
+    document.getElementById('add-bookmark-btn')?.addEventListener('click', async () => {
+      const page_number = Math.max(1, parseInt(pageInput?.value || '1', 10) || 1);
+      const label = document.getElementById('bookmark-label-input')?.value.trim() || `Page ${page_number}`;
+      const res = await fetch(`/api/book/${bookId}/bookmarks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+        body: JSON.stringify({ page_number, label }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        renderReaderBookmarksList(data.bookmarks || []);
+        const inp = document.getElementById('bookmark-label-input');
+        if (inp) inp.value = '';
+        showToast('🔖 Page bookmarked!');
+      }
+    });
+
+    document.getElementById('add-note-btn')?.addEventListener('click', async () => {
+      const page_number = Math.max(1, parseInt(pageInput?.value || '1', 10) || 1);
+      const noteEl = document.getElementById('reader-note-input');
+      const note_text = noteEl?.value.trim() || '';
+      if (!note_text) return;
+      const res = await fetch(`/api/book/${bookId}/notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+        body: JSON.stringify({ page_number, note_text }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        renderReaderNotesList(data.notes || []);
+        if (noteEl) noteEl.value = '';
+        showToast('📝 Note saved!');
+      }
+    });
   }
 
   const sidebarCats = document.querySelectorAll('.sidebar-cat-btn');
@@ -845,6 +1127,110 @@ document.addEventListener('keydown', (e) => {
     closeActivityModal();
   }
 });
+
+async function markNotificationsRead() {
+  try {
+    await fetch('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': getCsrfToken() },
+    });
+    document.querySelectorAll('.lv-notif-badge').forEach((el) => el.remove());
+    document.querySelectorAll('.lv-notif-item.unread').forEach((el) => el.classList.remove('unread'));
+  } catch (e) {}
+}
+
+function jumpToReaderPage(pageNum) {
+  const pageInput = document.getElementById('reader-last-page');
+  if (pageInput) pageInput.value = pageNum;
+  const frame = document.getElementById('reader-frame');
+  if (frame) {
+    const base = frame.src.split('#')[0];
+    frame.src = `${base}#page=${pageNum}`;
+  }
+  showToast(`Jumped to page ${pageNum}`);
+}
+
+function renderReaderBookmarksList(bookmarks) {
+  const ul = document.getElementById('reader-bookmarks-list');
+  if (!ul) return;
+  ul.innerHTML = '';
+  if (!bookmarks.length) {
+    ul.innerHTML = '<li class="meta">No bookmarks yet.</li>';
+    return;
+  }
+  bookmarks.forEach((bm) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'text-link-btn';
+    btn.textContent = `Page ${bm.page_number} — ${bm.label}`;
+    btn.onclick = () => jumpToReaderPage(bm.page_number);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'text-link-btn';
+    del.textContent = '✕';
+    del.onclick = () => deleteReaderBookmark(bm.id);
+    li.appendChild(btn);
+    li.appendChild(del);
+    ul.appendChild(li);
+  });
+}
+
+async function deleteReaderBookmark(bmId) {
+  const bookId = document.body.dataset.bookId;
+  const res = await fetch(`/api/book/${bookId}/bookmarks`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+    body: JSON.stringify({ id: bmId }),
+  });
+  if (res.ok) {
+    const data = await res.json();
+    renderReaderBookmarksList(data.bookmarks || []);
+  }
+}
+
+function renderReaderNotesList(notes) {
+  const ul = document.getElementById('reader-notes-list');
+  if (!ul) return;
+  ul.innerHTML = '';
+  if (!notes.length) {
+    ul.innerHTML = '<li class="meta">No notes yet.</li>';
+    return;
+  }
+  notes.forEach((nt) => {
+    const li = document.createElement('li');
+    const wrap = document.createElement('div');
+    const sm = document.createElement('small');
+    sm.className = 'meta';
+    sm.textContent = `Page ${nt.page_number}`;
+    const p = document.createElement('p');
+    p.style.margin = '2px 0 0';
+    p.textContent = nt.note_text;
+    wrap.appendChild(sm);
+    wrap.appendChild(p);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'text-link-btn';
+    del.textContent = '✕';
+    del.onclick = () => deleteReaderNote(nt.id);
+    li.appendChild(wrap);
+    li.appendChild(del);
+    ul.appendChild(li);
+  });
+}
+
+async function deleteReaderNote(noteId) {
+  const bookId = document.body.dataset.bookId;
+  const res = await fetch(`/api/book/${bookId}/notes`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+    body: JSON.stringify({ id: noteId }),
+  });
+  if (res.ok) {
+    const data = await res.json();
+    renderReaderNotesList(data.notes || []);
+  }
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

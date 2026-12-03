@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>{{ creator['pen_name'] }} | LitVerse Creator</title>
+  </head>
+  <body data-logged-in="{{ 'true' if logged_in else 'false' }}">
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      <section class="panel active">
+        <div class="panel-inner">
+          <div class="profile-summary-banner">
+            {% if creator.get('avatar_path') %}
+              <img src="{{ url_for('creator_avatar', creator_id=creator['id']) }}" alt="{{ creator['pen_name'] }}" class="lv-creator-avatar lg" />
+            {% else %}
+              <div class="profile-avatar-circle">{{ (creator['pen_name'] or 'CR')[:2]|upper }}</div>
+            {% endif %}
+            <div class="profile-summary-meta">
+              <div class="profile-summary-title-row">
+                <h1 style="margin: 0;">{{ creator['pen_name'] }}</h1>
+                {% if creator.get('is_verified') %}<span class="role-badge user">✓ Verified Creator</span>{% endif %}
+              </div>
+              <p class="profile-summary-sub">Languages: {{ creator.get('languages') or 'English' }} • {{ follower_count }} followers • {{ books|length }} published works</p>
+              <p style="margin-top: 8px; line-height: 1.6;">{{ creator.get('bio') or 'Independent creator publishing on LitVerse.' }}</p>
+              <div class="button-row" style="margin-top: 10px;">
+                {% if creator.get('website_url') %}
+                  <a href="{{ creator['website_url'] }}" target="_blank" rel="noopener noreferrer" class="ghost-button small">🌐 Website</a>
+                {% endif %}
+                {% if creator.get('social_links') %}
+                  <span class="section-badge">{{ creator['social_links'] }}</span>
+                {% endif %}
+              </div>
+            </div>
+            {% if logged_in %}
+              <form method="post" action="{{ url_for('follow_author') }}" style="margin-left: auto;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="author_name" value="{{ creator['pen_name'] }}" />
+                <input type="hidden" name="creator_id" value="{{ creator['id'] }}" />
+                <button type="submit" class="primary-button small">{{ '✓ Following' if is_following else '+ Follow Creator' }}</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+
+      <section class="panel active" style="margin-top: 24px;">
+        <div class="panel-inner">
+          <div class="section-header">
+            <h2>Published Works</h2>
+            <span class="section-badge">{{ books|length }} titles</span>
+          </div>
+          {% if books %}
+            <div class="lv-cards-grid">
+              {% for book in books %}
+                {% include '_book_card.html' %}
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="empty-state">No approved publications from this creator yet.</p>
+          {% endif %}
+        </div>
+      </section>
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>

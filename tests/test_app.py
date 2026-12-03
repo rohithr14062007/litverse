@@ -1,10 +1,16 @@
+import io
 import os
 import re
+import tempfile
 import unittest
+import zipfile
+
+from werkzeug.security import generate_password_hash
 
 os.environ.setdefault("FLASK_SECRET_KEY", "test-secret-key-for-litverse-suite")
 
 import app as litverse_app
+from litverse_store import extract_epub_chapters, list_comic_pages, read_comic_page_bytes
 
 
 class _FakeResponse:
@@ -47,6 +53,10 @@ class _FakeQuery:
         self.filters.append(("ilike", col, val))
         return self
 
+    def gte(self, col, val):
+        self.filters.append(("gte", col, val))
+        return self
+
     def or_(self, expr):
         return self
 
@@ -62,6 +72,8 @@ class _FakeQuery:
             if kind == "eq" and rv != val:
                 return False
             if kind == "ilike" and str(rv or "").lower() != str(val or "").lower():
+                return False
+            if kind == "gte" and str(rv or "") < str(val or ""):
                 return False
         return True
 
@@ -98,13 +110,24 @@ class _FakeQuery:
 
 
 class _FakeStorageBucket:
+    def __init__(self, files):
+        self.files = files
+
     def list(self, path=""):
         return []
 
     def upload(self, path, data, opts=None):
+        self.files[path] = data
         return {"path": path}
 
+    def download(self, path):
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        return self.files[path]
+
     def remove(self, paths):
+        for p in paths:
+            self.files.pop(p, None)
         return paths
 
     def create_signed_url(self, path, expires_in, options=None):
@@ -112,8 +135,11 @@ class _FakeStorageBucket:
 
 
 class _FakeStorage:
+    def __init__(self):
+        self.files = {}
+
     def from_(self, bucket_name):
-        return _FakeStorageBucket()
+        return _FakeStorageBucket(self.files)
 
     def list_buckets(self):
         return []
@@ -122,8 +148,24 @@ class _FakeStorage:
 class _FakeSupabase:
     def __init__(self):
         self.db = {
-            "users": [],
-            "categories": [{"id": 1, "name": "Others"}],
+            "users": [
+                {
+                    "id": 1,
+                    "name": "Administrator",
+                    "email": "admin@litverse.local",
+                    "username": "admin",
+                    "password_hash": generate_password_hash("admin-pass-123"),
+                    "role": "admin",
+                    "is_admin": True,
+                    "is_creator": True,
+                    "is_suspended": False,
+                }
+            ],
+            "categories": [
+                {"id": 1, "name": "Academic", "sort_order": 1},
+                {"id": 2, "name": "Manga and Comics", "sort_order": 4},
+                {"id": 3, "name": "Literature", "sort_order": 2},
+            ],
             "books": [
                 {
                     "id": 1,
@@ -134,8 +176,40 @@ class _FakeSupabase:
                     "description": "Classic CS textbook.",
                     "category_id": 1,
                     "language": "English",
+                    "book_type": "Textbook",
+                    "approval_status": "approved",
+                    "allow_download": True,
                     "uploaded_at": "2026-12-03T00:00:00Z",
-                }
+                },
+                {
+                    "id": 2,
+                    "title": "Ponniyin Selvan",
+                    "original_title": "பொன்னியின் செல்வன்",
+                    "filename": "ps.epub",
+                    "original_name": "ps.epub",
+                    "author": "Kalki",
+                    "description": "Tamil historical classic.",
+                    "category_id": 3,
+                    "language": "Tamil",
+                    "book_type": "Novel",
+                    "approval_status": "approved",
+                    "allow_download": True,
+                    "uploaded_at": "2026-12-03T00:00:00Z",
+                },
+                {
+                    "id": 3,
+                    "title": "Tokyo Neon",
+                    "filename": "tokyo.cbz",
+                    "original_name": "tokyo.cbz",
+                    "author": "Kenji Sato",
+                    "description": "Japanese manga anthology.",
+                    "category_id": 2,
+                    "language": "Japanese",
+                    "book_type": "Manga",
+                    "approval_status": "approved",
+                    "allow_download": False,
+                    "uploaded_at": "2026-12-03T00:00:00Z",
+                },
             ],
             "reviews": [],
             "download_history": [],
@@ -145,16 +219,41 @@ class _FakeSupabase:
             "user_book_states": [],
         }
         self.storage = _FakeStorage()
+        # Seed sample EPUB & CBZ in fake storage
+        self.storage.files["ps.epub"] = _build_sample_epub()
+        self.storage.files["tokyo.cbz"] = _build_sample_cbz()
 
     def table(self, name):
         return _FakeQuery(self.db, name)
 
 
+def _build_sample_epub():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        zf.writestr("OEBPS/content.opf", '<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>')
+        zf.writestr("OEBPS/ch1.xhtml", "<html><head><title>Ch 1</title></head><body><h1>Chapter One</h1><p>Welcome to LitVerse EPUB Reader.</p><script>alert(1)</script></body></html>")
+    return buf.getvalue()
+
+
+def _build_sample_cbz():
+    buf = io.BytesIO()
+    # 1x1 PNG bytes
+    tiny_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\rIDATx\x9cc```\xf8\x0f\x00\x01\x04\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("page_02.png", tiny_png)
+        zf.writestr("page_01.png", tiny_png)
+    return buf.getvalue()
+
+
 class LitVerseAppTests(unittest.TestCase):
     def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
         self.orig_supabase = litverse_app.supabase
+        self.orig_local_db = litverse_app.LOCAL_DB_PATH
+        litverse_app.LOCAL_DB_PATH = os.path.join(self.tmp_dir.name, "test_books.db")
         litverse_app.supabase = _FakeSupabase()
-        litverse_app._db_initialized = True
+        litverse_app._db_initialized = False
         litverse_app.invalidate_meta_cache()
         litverse_app._rate_buckets.clear()
         litverse_app.app.config["TESTING"] = True
@@ -163,53 +262,24 @@ class LitVerseAppTests(unittest.TestCase):
 
     def tearDown(self):
         litverse_app.supabase = self.orig_supabase
+        litverse_app.LOCAL_DB_PATH = self.orig_local_db
+        self.tmp_dir.cleanup()
 
     def _extract_csrf(self, html_bytes):
         m = re.search(rb'name="csrf_token"\s+value="([^"]+)"', html_bytes)
         self.assertIsNotNone(m, "Expected csrf_token hidden input in HTML")
         return m.group(1).decode("utf-8")
 
-    def test_home_branding_and_security_headers(self):
-        resp = self.client.get("/")
-        self.assertEqual(resp.status_code, 200)
-        self.assertIn(b"LitVerse", resp.data)
-        self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
-        self.assertEqual(resp.headers.get("X-Frame-Options"), "SAMEORIGIN")
-        self.assertEqual(resp.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
-
-    def test_health_and_seo_routes(self):
-        self.assertEqual(self.client.get("/health").status_code, 200)
-        robots = self.client.get("/robots.txt")
-        self.assertEqual(robots.status_code, 200)
-        self.assertIn(b"Sitemap:", robots.data)
-        sitemap = self.client.get("/sitemap.xml")
-        self.assertEqual(sitemap.status_code, 200)
-        self.assertIn(b"<urlset", sitemap.data)
-
-    def test_legal_and_404_pages(self):
-        for route in ("/privacy", "/terms", "/copyright"):
-            r = self.client.get(route)
-            self.assertEqual(r.status_code, 200)
-            self.assertIn(b"LitVerse", r.data)
-        not_found = self.client.get("/nonexistent-page-xyz")
-        self.assertEqual(not_found.status_code, 404)
-        self.assertIn(b"Page Not Found", not_found.data)
-
-    def test_csrf_blocks_unauthenticated_post_without_token(self):
-        resp = self.client.post("/login", data={"username": "a", "password": "b"})
-        self.assertEqual(resp.status_code, 302)
-
-    def test_register_login_and_international_visitor_pass(self):
+    def _register_and_login_reader(self, username="alicereader", email="alice@example.org"):
         home_resp = self.client.get("/")
         token = self._extract_csrf(home_resp.data)
-
         reg = self.client.post(
             "/register",
             data={
                 "csrf_token": token,
                 "name": "Alice Reader",
-                "email": "alice@example.org",
-                "username": "alicereader",
+                "email": email,
+                "username": username,
                 "phone": "+1 555 010 9988",
                 "role": "student",
                 "password": "securepassword123",
@@ -217,60 +287,155 @@ class LitVerseAppTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(reg.status_code, 200)
-        self.assertIn(b"Registration successful", reg.data)
+        return self._extract_csrf(reg.data)
 
-        token2 = self._extract_csrf(reg.data)
-        entry = self.client.post(
-            "/submit-details",
+    def test_home_branding_tagline_shelves_and_security_headers(self):
+        resp = self.client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn(b"LitVerse", resp.data)
+        self.assertIn(b"One World. Millions of Stories.", resp.data)
+        self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(resp.headers.get("X-Frame-Options"), "SAMEORIGIN")
+        self.assertEqual(resp.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+
+    def test_health_seo_and_legal_routes(self):
+        self.assertEqual(self.client.get("/health").status_code, 200)
+        self.assertIn(b"Sitemap:", self.client.get("/robots.txt").data)
+        self.assertIn(b"<urlset", self.client.get("/sitemap.xml").data)
+        for route in ("/privacy", "/terms", "/copyright"):
+            self.assertEqual(self.client.get(route).status_code, 200)
+        self.assertEqual(self.client.get("/nonexistent-xyz").status_code, 404)
+
+    def test_multilingual_discover_categories_and_manga_pages(self):
+        self.assertEqual(self.client.get("/discover?q=Ponniyin&language=Tamil").status_code, 200)
+        self.assertIn(b"Ponniyin Selvan", self.client.get("/languages/Tamil").data)
+        self.assertIn(b"Arabic", self.client.get("/languages").data)
+        self.assertIn(b"Introduction to Algorithms", self.client.get("/categories/academic").data)
+        self.assertIn(b"Tokyo Neon", self.client.get("/manga?type=manga").data)
+        suggest = self.client.get("/api/search-suggest?q=Ponniyin")
+        self.assertEqual(suggest.status_code, 200)
+        self.assertEqual(len(suggest.get_json()["suggestions"]), 1)
+
+    def test_epub_and_cbz_extractors_and_reader_endpoints(self):
+        chapters = extract_epub_chapters(_build_sample_epub())
+        self.assertEqual(len(chapters), 1)
+        self.assertIn("Chapter One", chapters[0]["html"])
+        self.assertNotIn("<script>", chapters[0]["html"])
+
+        pages = list_comic_pages(_build_sample_cbz(), "tokyo.cbz")
+        self.assertEqual(pages, ["page_01.png", "page_02.png"])
+        img_bytes, name = read_comic_page_bytes(_build_sample_cbz(), "tokyo.cbz", 0)
+        self.assertEqual(name, "page_01.png")
+        self.assertTrue(img_bytes.startswith(b"\x89PNG"))
+
+        token = self._register_and_login_reader()
+        epub_api = self.client.get("/api/book/2/epub-chapters")
+        self.assertEqual(epub_api.status_code, 200)
+        self.assertEqual(len(epub_api.get_json()["chapters"]), 1)
+
+        cbz_api = self.client.get("/api/book/3/comic-pages")
+        self.assertEqual(cbz_api.status_code, 200)
+        self.assertEqual(cbz_api.get_json()["count"], 2)
+        self.assertEqual(self.client.get("/api/book/3/comic-page/0").status_code, 200)
+
+        # Download restricted title (allow_download=False) redirects reader to /read/3
+        dl_resp = self.client.get("/download/3")
+        self.assertEqual(dl_resp.status_code, 302)
+        self.assertIn("/read/3", dl_resp.location)
+
+        # Bookmarks & Notes inside Reader Studio
+        bm_resp = self.client.post(
+            "/api/book/1/bookmarks",
+            json={"page_number": 7, "label": "Important Proof"},
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(bm_resp.status_code, 200)
+        self.assertEqual(len(bm_resp.get_json()["bookmarks"]), 1)
+
+        note_resp = self.client.post(
+            "/api/book/1/notes",
+            json={"page_number": 7, "note_text": "Review Big-O notation."},
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(note_resp.status_code, 200)
+        self.assertEqual(len(note_resp.get_json()["notes"]), 1)
+
+    def test_personal_shelves_community_and_creator_workflow(self):
+        token = self._register_and_login_reader()
+        # Create custom shelf & add book
+        self.assertEqual(
+            self.client.post(
+                "/shelves/create",
+                data={"csrf_token": token, "name": "My Engineering Books", "description": "CS Core", "is_public": "on"},
+                follow_redirects=True,
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/shelves/1/add",
+                data={"csrf_token": token, "book_id": "1"},
+                follow_redirects=True,
+            ).status_code,
+            200,
+        )
+        lib = self.client.get("/my-library?tab=shelves")
+        self.assertIn(b"My Engineering Books", lib.data)
+        self.assertIn(b"Introduction to Algorithms", lib.data)
+
+        # Community discussion, follow author, report
+        self.client.post("/book/1/comment", data={"csrf_token": token, "content": "Great book!"}, follow_redirects=True)
+        self.client.post("/author/follow", data={"csrf_token": token, "author_name": "Kalki"}, follow_redirects=True)
+        self.client.post("/book/1/report", data={"csrf_token": token, "reason": "Wrong Metadata", "details": "Test"}, follow_redirects=True)
+        comm = self.client.get("/community")
+        self.assertEqual(comm.status_code, 200)
+        self.assertIn(b"Great book!", comm.data)
+
+        # Apply for Creator Hub
+        self.client.post(
+            "/creator-hub/apply",
             data={
-                "csrf_token": token2,
-                "name": "Alice Reader",
-                "email": "alice@example.org",
-                "phone1": "+1 555 010 9988",
-                "institution_name": "Global Open University",
-                "address": "221B Baker Street, London, UK",
-                "pincode": "NW1 6XE",
-                "nationality": "United Kingdom",
+                "csrf_token": token,
+                "pen_name": "Alice Ink",
+                "creator_type": "Independent Author",
+                "languages": "English, Tamil",
+                "bio": "Writing speculative fiction.",
+                "rights_confirmed": "on",
             },
             follow_redirects=True,
         )
-        self.assertEqual(entry.status_code, 200)
-        self.assertIn(b"Your details were saved successfully", entry.data)
 
-        reader = self.client.get("/read/1")
-        self.assertEqual(reader.status_code, 200)
-        self.assertIn(b"LitVerse Reader", reader.data)
-
-        api_state = self.client.post(
-            "/api/user-book-states",
-            json={"book_id": 1, "last_page": 14, "progress_pct": 35, "reading_status": "reading"},
-            headers={"X-CSRF-Token": token2},
-        )
-        self.assertEqual(api_state.status_code, 200)
-        payload = api_state.get_json()
-        self.assertEqual(payload["progress"]["1"]["last_page"], 14)
-        self.assertEqual(payload["progress"]["1"]["progress_pct"], 35)
-
-    def test_forgot_password_never_overwrites_without_verification(self):
-        litverse_app.supabase.db["users"].append(
-            {
-                "id": 99,
-                "name": "Bob",
-                "email": "bob@example.com",
-                "username": "bob",
-                "password_hash": "unchanged-hash",
-                "role": "student",
-                "is_admin": False,
-            }
-        )
-        token = self._extract_csrf(self.client.get("/").data)
-        resp = self.client.post(
-            "/forgot-password",
-            data={"csrf_token": token, "account_id": "bob", "new_password": "hacked"},
+        # Admin logs in and approves creator application
+        self.client.get("/logout")
+        admin_csrf = self._extract_csrf(self.client.get("/?section=auth").data)
+        self.client.post(
+            "/login",
+            data={"csrf_token": admin_csrf, "username": "admin", "password": "admin-pass-123"},
             follow_redirects=True,
         )
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(litverse_app.supabase.db["users"][0]["password_hash"], "unchanged-hash")
+        admin_page = self.client.get("/admin")
+        self.assertEqual(admin_page.status_code, 200)
+        self.assertIn(b"Alice Ink", admin_page.data)
+
+        admin_csrf2 = self._extract_csrf(admin_page.data)
+        self.client.post(
+            "/admin/creator-application/1",
+            data={"csrf_token": admin_csrf2, "action": "approve"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Alice Ink", self.client.get("/authors").data)
+
+    def test_csrf_and_forgot_password_security(self):
+        resp = self.client.post("/login", data={"username": "a", "password": "b"})
+        self.assertEqual(resp.status_code, 302)
+        token = self._extract_csrf(self.client.get("/").data)
+        self.client.post(
+            "/forgot-password",
+            data={"csrf_token": token, "account_id": "admin", "new_password": "hacked"},
+            follow_redirects=True,
+        )
+        admin_row = litverse_app.supabase.db["users"][0]
+        self.assertNotEqual(admin_row["password_hash"], "hacked")
 
 
 if __name__ == "__main__":

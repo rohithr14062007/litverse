@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
+  <head>
+    {% include '_head_assets.html' %}
+    <title>Authors &amp; Independent Creators | LitVerse</title>
+  </head>
+  <body data-logged-in="{{ 'true' if logged_in else 'false' }}">
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      <section class="lv-page-header">
+        <div>
+          <span class="hero-badge">✦ Authors &amp; Creators</span>
+          <h1>Authors &amp; Independent Creators</h1>
+          <p class="meta">Follow published authors, independent writers, and visual artists from around the world.</p>
+        </div>
+        {% if session.get('user_id') %}
+          <a href="{{ url_for('creator_hub_page') }}" class="primary-button small">✨ Open Creator Hub</a>
+        {% endif %}
+      </section>
+
+      {% if creators %}
+        <section class="panel active" style="margin-bottom: 24px;">
+          <div class="panel-inner">
+            <div class="section-header">
+              <h2>Verified Independent Creators</h2>
+              <span class="section-badge">{{ creators|length }} profiles</span>
+            </div>
+            <div class="authors-directory-grid">
+              {% for c in creators %}
+                <div class="author-profile-card">
+                  <div class="author-card-top">
+                    {% if c.get('avatar_path') %}
+                      <img src="{{ url_for('creator_avatar', creator_id=c['id']) }}" alt="{{ c['pen_name'] }}" class="lv-creator-avatar" />
+                    {% else %}
+                      <span class="profile-avatar-sm">{{ (c['pen_name'] or 'CR')[:2]|upper }}</span>
+                    {% endif %}
+                    <div style="flex: 1; min-width: 0;">
+                      <h3><a href="{{ url_for('creator_profile_page', creator_id=c['id']) }}" style="color: inherit; text-decoration: none;">{{ c['pen_name'] }}</a> {% if c.get('is_verified') %}<span class="tag">✓ Verified</span>{% endif %}</h3>
+                      <p class="author-meta-line">{{ c.get('languages') or 'English' }} • {{ follower_counts.get(c['pen_name'], 0) }} followers</p>
+                    </div>
+                  </div>
+                  <p class="author-bio-text">{{ (c.get('bio') or 'Independent creator on LitVerse.')[:180] }}</p>
+                  <div class="button-row">
+                    <a href="{{ url_for('creator_profile_page', creator_id=c['id']) }}" class="secondary-button small">View Profile</a>
+                    {% if logged_in %}
+                      <form method="post" action="{{ url_for('follow_author') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                        <input type="hidden" name="author_name" value="{{ c['pen_name'] }}" />
+                        <input type="hidden" name="creator_id" value="{{ c['id'] }}" />
+                        <button type="submit" class="ghost-button small">{{ '✓ Following' if c['pen_name'] in followed_authors else '+ Follow' }}</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        </section>
+      {% endif %}
+
+      <section class="panel active">
+        <div class="panel-inner">
+          <div class="section-header">
+            <h2>Catalog Authors Directory</h2>
+            <span class="section-badge">{{ authors|length }} authors</span>
+          </div>
+          {% if authors %}
+            <div class="authors-directory-grid">
+              {% for author in authors %}
+                <div class="author-profile-card">
+                  <div class="author-card-top">
+                    <span class="profile-avatar-sm">{{ author['name'][:2]|upper }}</span>
+                    <div style="flex: 1; min-width: 0;">
+                      <h3>{{ author['name'] }}</h3>
+                      <p class="author-meta-line">{{ author['books']|length }} {{ 'work' if author['books']|length == 1 else 'works' }} • {{ author['total_downloads'] }} downloads • {{ follower_counts.get(author['name'], 0) }} followers</p>
+                    </div>
+                  </div>
+                  <p class="author-bio-text">{{ author['bio'] or 'Featured author in the LitVerse collection.' }}</p>
+                  <div class="author-books-chips">
+                    {% for b in author['books'][:5] %}
+                      <a href="{{ url_for('book_details', book_id=b['id']) }}" class="author-book-chip">📖 {{ b['title'] }}</a>
+                    {% endfor %}
+                  </div>
+                  {% if logged_in %}
+                    <form method="post" action="{{ url_for('follow_author') }}" style="margin-top: 8px;">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <input type="hidden" name="author_name" value="{{ author['name'] }}" />
+                      <button type="submit" class="ghost-button small">{{ '✓ Following' if author['name'] in followed_authors else '+ Follow Author' }}</button>
+                    </form>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="empty-state">No authors in the catalog yet.</p>
+          {% endif %}
+        </div>
+      </section>
+      {% include '_footer.html' %}
+    </div>
+    {% include '_install_modal.html' %}
+  </body>
+</html>
