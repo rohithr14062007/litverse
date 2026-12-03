@@ -1828,3 +1828,194 @@ body.light-theme .role-badge.admin { color: #b45309; }
   background: rgba(16, 185, 129, 0.22);
 }
 
+/* ==========================================
+   GLOBAL FOOTER & LEGAL PAGES
+   ========================================== */
+.site-footer {
+  margin-top: 36px;
+  padding: 20px 8px 8px;
+  border-top: 1px solid var(--stroke);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.site-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.site-footer-inner p {
+  margin: 0;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.footer-links a {
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.15s ease;
+}
+
+.footer-links a:hover {
+  color: var(--accent);
+}
+
+.legal-doc h2 {
+  font-family: var(--font-serif);
+  margin: 10px 0 6px;
+}
+
+.legal-doc h3 {
+  margin: 22px 0 8px;
+  font-size: 1.05rem;
+}
+
+.legal-doc p {
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+/* ==========================================
+   LITVERSE READER STUDIO
+   ========================================== */
+.reader-studio-body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  background: #0b0f14;
+}
+
+.reader-studio-body.reader-mode-sepia {
+  background: #f4ecd8;
+  color: #3a2e1f;
+}
+
+.reader-studio-body.reader-mode-light {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.reader-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  background: rgba(17, 23, 32, 0.94);
+  border-bottom: 1px solid var(--stroke);
+}
+
+.reader-studio-body.reader-mode-sepia .reader-toolbar {
+  background: #e9dec4;
+  color: #3a2e1f;
+  border-bottom-color: rgba(58, 46, 31, 0.16);
+}
+
+.reader-studio-body.reader-mode-light .reader-toolbar {
+  background: #ffffff;
+  color: #0f172a;
+  border-bottom-color: rgba(15, 23, 42, 0.12);
+}
+
+.reader-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.reader-book-title-wrap h1 {
+  margin: 0;
+  font-size: 1rem;
+  font-family: var(--font-serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 360px;
+}
+
+.reader-book-title-wrap p {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.reader-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.reader-mode-group {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.reader-mode-btn.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--accent);
+}
+
+.reader-progress-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-progress-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.reader-progress-label input {
+  width: 66px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--stroke-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.84rem;
+}
+
+.reader-progress-bar-track {
+  height: 4px;
+  width: 100%;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.reader-progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--amber));
+  transition: width 0.25s ease;
+}
+
+.reader-viewport {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+}
+
+.reader-viewport iframe {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+

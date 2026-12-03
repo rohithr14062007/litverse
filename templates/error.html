@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0f14" />
+    <title>{{ code }} — {{ title }} | LitVerse</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
+  </head>
+  <body>
+    <div class="page-shell detail-shell" style="max-width: 640px;">
+      <header class="topbar">
+        <div class="brand-block" onclick="window.location.href='{{ url_for('home') }}'" style="cursor: pointer;">
+          <div class="brand-mark">LV</div>
+          <div>
+            <p class="eyebrow">Digital Library</p>
+            <h1>LitVerse</h1>
+          </div>
+        </div>
+      </header>
+      <main class="panel">
+        <div class="panel-inner" style="text-align: center; padding: 48px 24px;">
+          <span class="section-badge" style="margin-bottom: 14px;">HTTP {{ code }}</span>
+          <h2 style="font-size: 2rem; margin: 10px 0;">{{ title }}</h2>
+          <p class="meta" style="max-width: 460px; margin: 0 auto 24px;">{{ message }}</p>
+          <a href="{{ url_for('home') }}" class="primary-button">← Return to LitVerse Home</a>
+        </div>
+      </main>
+      {% include '_footer.html' %}
+    </div>
+  </body>
+</html>

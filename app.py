@@ -1,16 +1,25 @@
-import os
-import random
+import hmac
 import io
 import json
 import mimetypes
+import os
+import random
+import re
+import secrets
+import smtplib
 import sqlite3
 import tempfile
+import time
 import uuid
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from threading import Lock
 from dotenv import load_dotenv
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from supabase import create_client
 
-from flask import Flask, flash, jsonify, redirect, render_template, request, send_file, send_from_directory, session, url_for
+from flask import Flask, abort, flash, jsonify, redirect, render_template, request, send_file, send_from_directory, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -76,6 +85,13 @@ except OSError:
     LOCAL_DB_PATH = os.path.join(tempfile.gettempdir(), "books.db")
     os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
+IS_PRODUCTION = bool(
+    os.environ.get("RENDER")
+    or os.environ.get("VERCEL")
+    or os.environ.get("RAILWAY_ENVIRONMENT")
+    or os.environ.get("FORCE_HTTPS")
+)
+
 app.config.update(
     SECRET_KEY=os.environ.get("FLASK_SECRET_KEY", "litverse-secret-2026"),
     UPLOAD_FOLDER=UPLOAD_FOLDER,
@@ -83,15 +99,82 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=timedelta(days=7),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=False,
+    SESSION_COOKIE_SECURE=IS_PRODUCTION,
+    WTF_CSRF_ENABLED=True,
 )
+
+SITE_NAME = "LitVerse"
+_rate_buckets = defaultdict(deque)
+_rate_lock = Lock()
+_meta_lock = Lock()
+_meta_cache = {
+    "covers": {"ts": 0.0, "data": None},
+    "bios": {"ts": 0.0, "data": None},
+}
+META_CACHE_TTL = 30.0
+
+
+def invalidate_meta_cache(kind=None):
+    with _meta_lock:
+        if kind in ("covers", "bios"):
+            _meta_cache[kind]["ts"] = 0.0
+            _meta_cache[kind]["data"] = None
+        else:
+            for k in _meta_cache:
+                _meta_cache[k]["ts"] = 0.0
+                _meta_cache[k]["data"] = None
+
+
+def get_csrf_token():
+    token = session.get("_csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["_csrf_token"] = token
+    return token
+
+
+def is_rate_limited(key, limit=12, window_seconds=300):
+    now = time.monotonic()
+    with _rate_lock:
+        q = _rate_buckets[key]
+        while q and now - q[0] > window_seconds:
+            q.popleft()
+        if len(q) >= limit:
+            return True
+        q.append(now)
+        return False
+
+
+def get_client_ip():
+    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    return forwarded or request.remote_addr or "unknown"
+
+
+@app.context_processor
+def inject_global_template_vars():
+    return {
+        "csrf_token": get_csrf_token,
+        "site_name": SITE_NAME,
+        "current_year": datetime.now(timezone.utc).year,
+    }
+
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.is_secure:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
 
 @app.template_filter("slugify")
 def slugify_filter(s):
     if not s:
         return ""
-    import re
-    return re.sub(r'[\W_]+', '-', str(s)).strip('-').lower()
+    return re.sub(r"[\W_]+", "-", str(s)).strip("-").lower()
 
 _db_initialized = False
 
@@ -133,6 +216,14 @@ def init_db():
 
 @app.before_request
 def setup_session_and_db():
+    if app.config.get("WTF_CSRF_ENABLED", True) and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        session_token = session.get("_csrf_token") or ""
+        submitted = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
+        if not session_token or not submitted or not hmac.compare_digest(str(session_token), str(submitted)):
+            if request.path.startswith("/api/") or request.is_json:
+                return jsonify({"error": "Invalid or missing CSRF token."}), 403
+            flash("Your session form expired. Please refresh and try again.", "error")
+            return redirect(request.referrer or url_for("home"))
     init_db()
     if "user_id" in session:
         session.permanent = True
@@ -189,8 +280,40 @@ def download_storage_file(filename):
     raise last_error or FileNotFoundError(f"Object {filename} not found in Supabase storage.")
 
 
+def create_signed_storage_url(filename, expires_in=300, download_name=None):
+    """Return a short-lived signed URL for a Supabase Storage object, or None."""
+    if not filename or not supabase:
+        return None
+    candidates = [STORAGE_BUCKET, "Litverse Files", "My Files", "books"]
+    seen = set()
+    options = {"download": download_name} if download_name else None
+    for bucket in candidates:
+        if not bucket or bucket in seen:
+            continue
+        seen.add(bucket)
+        try:
+            res = (
+                supabase.storage.from_(bucket).create_signed_url(filename, expires_in, options)
+                if options
+                else supabase.storage.from_(bucket).create_signed_url(filename, expires_in)
+            )
+            if isinstance(res, dict):
+                url = res.get("signedURL") or res.get("signedUrl") or res.get("signed_url")
+                if url:
+                    return url
+        except Exception:
+            continue
+    return None
+
+
 def get_cover_map():
-    """Return mapping of book_id -> storage object path for uploaded book covers."""
+    """Return mapping of book_id -> storage object path for uploaded book covers (TTL-cached)."""
+    now = time.monotonic()
+    with _meta_lock:
+        cached = _meta_cache["covers"]
+        if cached["data"] is not None and (now - cached["ts"]) < META_CACHE_TTL:
+            return dict(cached["data"])
+
     cover_map = {}
     if not supabase:
         return cover_map
@@ -206,6 +329,8 @@ def get_cover_map():
                 cover_map[int(bid_str)] = f"covers/{name}"
     except Exception:
         pass
+    with _meta_lock:
+        _meta_cache["covers"] = {"ts": now, "data": dict(cover_map)}
     return cover_map
 
 
@@ -214,6 +339,7 @@ def remove_book_cover(book_id):
     cover_path = get_cover_map().get(book_id)
     if cover_path:
         remove_storage_file(cover_path)
+        invalidate_meta_cache("covers")
 
 
 def upload_book_cover(book_id, cover_file):
@@ -236,6 +362,7 @@ def upload_book_cover(book_id, cover_file):
             "upsert": "true",
         },
     )
+    invalidate_meta_cache("covers")
     return True
 
 
@@ -243,13 +370,23 @@ AUTHOR_META_PATH = "meta/book_authors.json"
 
 
 def get_author_bios():
-    """Load book_id -> about_author mapping from Supabase Storage (or local DB fallback)."""
+    """Load book_id -> about_author mapping from Supabase Storage (TTL-cached, with local fallback)."""
+    now = time.monotonic()
+    with _meta_lock:
+        cached = _meta_cache["bios"]
+        if cached["data"] is not None and (now - cached["ts"]) < META_CACHE_TTL:
+            return dict(cached["data"])
+
+    result = {}
     if supabase:
         try:
             raw = download_storage_file(AUTHOR_META_PATH)
             data = json.loads(raw.decode("utf-8"))
             if isinstance(data, dict):
-                return {str(k): str(v) for k, v in data.items() if v}
+                result = {str(k): str(v) for k, v in data.items() if v}
+                with _meta_lock:
+                    _meta_cache["bios"] = {"ts": now, "data": dict(result)}
+                return result
         except Exception:
             pass
     conn = None
@@ -259,7 +396,8 @@ def get_author_bios():
             "CREATE TABLE IF NOT EXISTS author_bios (book_id INTEGER PRIMARY KEY, about_author TEXT NOT NULL)"
         )
         rows = conn.execute("SELECT book_id, about_author FROM author_bios").fetchall()
-        return {str(r["book_id"]): r["about_author"] for r in rows if r["about_author"]}
+        result = {str(r["book_id"]): r["about_author"] for r in rows if r["about_author"]}
+        return result
     except Exception:
         return {}
     finally:
@@ -277,6 +415,7 @@ def save_author_bio(book_id, bio):
     else:
         bios.pop(key, None)
 
+    invalidate_meta_cache("bios")
     if supabase:
         try:
             payload = json.dumps(bios, ensure_ascii=False).encode("utf-8")
@@ -371,11 +510,21 @@ def _get_local_conn():
             book_id INTEGER NOT NULL,
             is_favorite INTEGER NOT NULL DEFAULT 0,
             reading_status TEXT NOT NULL DEFAULT '',
+            last_page INTEGER NOT NULL DEFAULT 1,
+            progress_pct INTEGER NOT NULL DEFAULT 0,
             updated_at TEXT NOT NULL,
             UNIQUE (user_id, book_id)
         );
         """
     )
+    for col_sql in (
+        "ALTER TABLE user_book_states ADD COLUMN last_page INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE user_book_states ADD COLUMN progress_pct INTEGER NOT NULL DEFAULT 0",
+    ):
+        try:
+            conn.execute(col_sql)
+        except sqlite3.OperationalError:
+            pass
     return conn
 
 
@@ -454,11 +603,14 @@ def get_book_requests(user_id=None):
 
 def get_user_book_states(user_id):
     if not user_id:
-        return {"bookmarks": [], "statuses": {}}
+        return {"bookmarks": [], "statuses": {}, "progress": {}}
     rows = []
     if supabase:
         try:
-            res = supabase.table("user_book_states").select("book_id, is_favorite, reading_status").eq("user_id", user_id).execute()
+            try:
+                res = supabase.table("user_book_states").select("book_id, is_favorite, reading_status, last_page, progress_pct").eq("user_id", user_id).execute()
+            except Exception:
+                res = supabase.table("user_book_states").select("book_id, is_favorite, reading_status").eq("user_id", user_id).execute()
             rows = res.data or []
         except Exception as e:
             if not is_missing_table_error(e):
@@ -470,7 +622,7 @@ def get_user_book_states(user_id):
         conn = None
         try:
             conn = _get_local_conn()
-            rows = [dict(r) for r in conn.execute("SELECT book_id, is_favorite, reading_status FROM user_book_states WHERE user_id = ?", (user_id,)).fetchall()]
+            rows = [dict(r) for r in conn.execute("SELECT book_id, is_favorite, reading_status, last_page, progress_pct FROM user_book_states WHERE user_id = ?", (user_id,)).fetchall()]
         except Exception:
             rows = []
         finally:
@@ -478,7 +630,15 @@ def get_user_book_states(user_id):
                 conn.close()
     bookmarks = [str(r["book_id"]) for r in rows if r.get("is_favorite")]
     statuses = {str(r["book_id"]): r["reading_status"] for r in rows if r.get("reading_status")}
-    return {"bookmarks": bookmarks, "statuses": statuses}
+    progress = {
+        str(r["book_id"]): {
+            "last_page": int(r.get("last_page") or 1),
+            "progress_pct": int(r.get("progress_pct") or 0),
+        }
+        for r in rows
+        if (r.get("last_page") and int(r.get("last_page")) > 1) or (r.get("progress_pct") and int(r.get("progress_pct")) > 0)
+    }
+    return {"bookmarks": bookmarks, "statuses": statuses, "progress": progress}
 
 
 def get_user_by_username(username, raise_on_error=False):
@@ -737,7 +897,7 @@ def get_recent_activity(limit=8):
                 "created_at": review.get("created_at"),
             })
         
-        activity.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+        activity.sort(key=lambda x: x.get("created_at") or "", reverse=True)
         return activity[:limit]
     except Exception as e:
         print(f"Error getting recent activity: {e}")
@@ -786,7 +946,16 @@ def home():
     section = request.args.get("section", "", type=str).strip()
     search_term = request.args.get("q", "", type=str).strip()
     selected_category_id = request.args.get("category_id", "", type=int) or None
+    selected_language = request.args.get("language", "", type=str).strip()
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+    per_page = 24
     books = get_books(search=search_term, category_id=selected_category_id)
+    if selected_language:
+        books = [b for b in books if (b.get("language") or "English").strip().lower() == selected_language.lower()]
+    available_languages = sorted({(b.get("language") or "English").strip() for b in books if (b.get("language") or "English").strip()})
+    total_filtered = len(books)
+    total_pages = max(1, (total_filtered + per_page - 1) // per_page)
+    page = min(page, total_pages)
     student_entry = None
     downloaded_book_ids = set()
     
@@ -808,7 +977,7 @@ def home():
     announcements = get_announcements(limit=5)
     my_requests = get_book_requests(user_id=user["id"]) if user else []
     user_downloads = get_download_history(user_id=user["id"]) if user else []
-    user_states = get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}}
+    user_states = get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}}
     high_rated_books = sorted(
         books,
         key=lambda b: (float(b.get("avg_rating") or 0), int(b.get("review_count") or 0), int(b.get("download_count") or 0)),
@@ -835,6 +1004,10 @@ def home():
         student_entry=student_entry,
         categories=categories,
         selected_category_id=selected_category_id,
+        selected_language=selected_language,
+        available_languages=available_languages,
+        page=page,
+        total_pages=total_pages,
         search_term=search_term,
         recent_activity=get_recent_activity(),
         announcements=announcements,
@@ -850,62 +1023,122 @@ def high_rated_page():
     return redirect(url_for("home", section="high-rated"))
 
 
+def _reset_serializer():
+    return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="litverse-password-reset")
+
+
+def send_password_reset_email(to_email, username, reset_url):
+    smtp_host = (os.environ.get("SMTP_HOST") or "").strip()
+    if not smtp_host or not to_email:
+        return False
+    smtp_port = int(os.environ.get("SMTP_PORT", 587))
+    smtp_user = (os.environ.get("SMTP_USER") or "").strip()
+    smtp_pass = (os.environ.get("SMTP_PASS") or "").strip()
+    smtp_from = (os.environ.get("SMTP_FROM") or smtp_user or "no-reply@litverse.local").strip()
+
+    msg = EmailMessage()
+    msg["Subject"] = "LitVerse Password Reset"
+    msg["From"] = smtp_from
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hello {username},\n\n"
+        "A password reset was requested for your LitVerse account.\n"
+        f"Click the link below within 30 minutes to set a new password:\n\n{reset_url}\n\n"
+        "If you did not request this, you can safely ignore this email.\n"
+    )
+    with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+        server.starttls()
+        if smtp_user and smtp_pass:
+            server.login(smtp_user, smtp_pass)
+        server.send_message(msg)
+    return True
+
+
 @app.route("/forgot-password", methods=["POST"])
 def forgot_password():
+    if is_rate_limited(f"forgot:{get_client_ip()}", limit=8, window_seconds=300):
+        flash("Too many reset requests. Please wait a few minutes and try again.", "error")
+        return redirect(url_for("home", section="auth"))
+
     account_id = request.form.get("account_id", "").strip()
     if not account_id:
         account_id = request.form.get("username", "").strip() or request.form.get("email", "").strip()
 
-    new_password = request.form.get("new_password", "").strip()
-    confirm_password = request.form.get("confirm_password", "").strip()
-
-    if not account_id or not new_password or not confirm_password:
-        flash("Please fill in all required fields.", "error")
-        return redirect(url_for("home", section="auth"))
-
-    if new_password != confirm_password:
-        flash("New password and confirmation do not match.", "error")
-        return redirect(url_for("home", section="auth"))
-
-    if len(new_password) < 6:
-        flash("Password must be at least 6 characters long.", "error")
+    if not account_id:
+        flash("Please enter your username or registered email address.", "error")
         return redirect(url_for("home", section="auth"))
 
     if not supabase:
         flash("Database error. Please try again later.", "error")
         return redirect(url_for("home", section="auth"))
 
-    user = None
-    try:
-        # 1. Search by username (case-insensitive)
-        res_uname = supabase.table("users").select("*").ilike("username", account_id).execute()
-        if res_uname.data:
-            user = res_uname.data[0]
-        else:
-            # 2. Search by email (case-insensitive)
-            res_email = supabase.table("users").select("*").ilike("email", account_id).execute()
-            if res_email.data:
-                user = res_email.data[0]
-    except Exception as e:
-        print(f"Error finding user for reset: {e}")
+    smtp_configured = bool((os.environ.get("SMTP_HOST") or "").strip())
+    if not smtp_configured:
+        flash(
+            "Self-service email reset is not configured yet. Please contact your LitVerse administrator to reset your password.",
+            "info",
+        )
+        return redirect(url_for("home", section="auth"))
 
-    if not user:
-        flash(f"No account found matching '{account_id}'.", "error")
+    user = get_user_by_username(account_id)
+    if user and user.get("email"):
+        try:
+            token = _reset_serializer().dumps({"uid": user["id"], "email": user["email"]})
+            reset_url = url_for("reset_password_token", token=token, _external=True)
+            send_password_reset_email(user["email"], user.get("username") or user.get("name") or "Reader", reset_url)
+        except Exception as e:
+            print(f"Error sending password reset email: {e}")
+
+    flash(
+        "If an account matches that username or email, a password reset link has been sent (valid for 30 minutes).",
+        "success",
+    )
+    return redirect(url_for("home", section="auth"))
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password_token(token):
+    try:
+        data = _reset_serializer().loads(token, max_age=1800)
+    except SignatureExpired:
+        flash("This password reset link has expired. Please request a new one.", "error")
+        return redirect(url_for("home", section="auth"))
+    except BadSignature:
+        flash("Invalid password reset link.", "error")
+        return redirect(url_for("home", section="auth"))
+
+    if request.method == "GET":
+        return render_template("reset_password.html", token=token)
+
+    new_password = request.form.get("new_password", "").strip()
+    confirm_password = request.form.get("confirm_password", "").strip()
+    if not new_password or new_password != confirm_password:
+        flash("Passwords do not match.", "error")
+        return render_template("reset_password.html", token=token)
+    if len(new_password) < 6:
+        flash("Password must be at least 6 characters long.", "error")
+        return render_template("reset_password.html", token=token)
+
+    if not supabase:
+        flash("Database error. Please try again later.", "error")
         return redirect(url_for("home", section="auth"))
 
     try:
         supabase.table("users").update({
             "password_hash": generate_password_hash(new_password)
-        }).eq("id", user["id"]).execute()
-        flash(f"Password reset successfully for '{user.get('username')}'! Please log in with your new password.", "success")
+        }).eq("id", data["uid"]).execute()
+        flash("Your password has been updated. Please log in.", "success")
     except Exception as e:
-        flash(f"Error resetting password: {e}", "error")
-
+        flash(f"Error updating password: {e}", "error")
     return redirect(url_for("home", section="auth"))
 
 
 @app.route("/login", methods=["POST"])
 def login():
+    if is_rate_limited(f"login:{get_client_ip()}", limit=15, window_seconds=300):
+        flash("Too many login attempts. Please wait a few minutes and try again.", "error")
+        return redirect(url_for("home", section="auth"))
+
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "").strip()
 
@@ -938,6 +1171,10 @@ def login():
 
 @app.route("/register", methods=["POST"])
 def register():
+    if is_rate_limited(f"register:{get_client_ip()}", limit=10, window_seconds=300):
+        flash("Too many signup attempts. Please wait a few minutes and try again.", "error")
+        return redirect(url_for("home", section="auth"))
+
     name = request.form.get("name", "").strip()
     email = request.form.get("email", "").strip()
     username = request.form.get("username", "").strip()
@@ -1180,13 +1417,9 @@ def submit_details():
     religion = request.form.get("religion", "").strip()
     parent_occupation = request.form.get("parent_occupation", "").strip()
 
-    mandatory_fields = [
-        name, email, date_of_birth, fathers_name, mothers_name,
-        phone1, emergency_contact, address, pincode,
-        institution_name, blood_group, nationality, religion, parent_occupation
-    ]
+    mandatory_fields = [name, email, phone1, address, institution_name]
     if not all(mandatory_fields):
-        flash("All fields except Phone 2 and Aadhaar Number are required.", "error")
+        flash("Name, email, primary phone, institution, and address are required.", "error")
         return redirect(url_for("home"))
 
     if not supabase:
@@ -1221,6 +1454,43 @@ def submit_details():
         flash(f"Error saving details: {e}", "error")
     
     return redirect(url_for("home"))
+
+
+def _book_metadata_from_form():
+    """Extract optional catalog metadata fields from upload/edit book forms."""
+    meta = {}
+    language = (request.form.get("language") or "English").strip() or "English"
+    isbn = (request.form.get("isbn") or "").strip()
+    tags = (request.form.get("tags") or "").strip()
+    pub_year = request.form.get("publication_year", type=int)
+    page_count = request.form.get("page_count", type=int)
+    meta["language"] = language
+    if isbn:
+        meta["isbn"] = isbn
+    if tags:
+        meta["tags"] = tags
+    if pub_year:
+        meta["publication_year"] = pub_year
+    if page_count:
+        meta["page_count"] = page_count
+    return meta
+
+
+def _write_book_with_fallback(action, payload, book_id=None):
+    """Insert or update a book row, falling back to core columns if optional columns aren't migrated yet."""
+    core_keys = {"title", "filename", "original_name", "author", "description", "category_id", "uploaded_by"}
+    try:
+        if action == "insert":
+            return supabase.table("books").insert(payload).execute()
+        return supabase.table("books").update(payload).eq("id", book_id).execute()
+    except Exception as exc:
+        msg = str(exc)
+        if "PGRST204" in msg or "42703" in msg or "column" in msg.lower():
+            fallback_payload = {k: v for k, v in payload.items() if k in core_keys}
+            if action == "insert":
+                return supabase.table("books").insert(fallback_payload).execute()
+            return supabase.table("books").update(fallback_payload).eq("id", book_id).execute()
+        raise
 
 
 @app.route("/upload", methods=["POST"])
@@ -1273,8 +1543,8 @@ def upload_file():
         else:
             others = supabase.table("categories").select("id").eq("name", "Others").execute()
             category_id = others.data[0]["id"] if others.data else None
-        
-        inserted = supabase.table("books").insert({
+
+        book_payload = {
             "title": title or os.path.splitext(original_name)[0],
             "filename": filename,
             "original_name": original_name,
@@ -1282,7 +1552,9 @@ def upload_file():
             "description": description or "No description available.",
             "category_id": category_id,
             "uploaded_by": session["user_id"],
-        }).execute()
+            **_book_metadata_from_form(),
+        }
+        inserted = _write_book_with_fallback("insert", book_payload)
 
         cover_file = request.files.get("cover")
         if cover_file and cover_file.filename and inserted.data:
@@ -1330,6 +1602,9 @@ def book_cover(book_id):
     cover_path = get_cover_map().get(book_id)
     if not cover_path:
         return "Cover not found", 404
+    signed = create_signed_storage_url(cover_path, expires_in=3600)
+    if signed:
+        return redirect(signed)
     try:
         data = download_storage_file(cover_path)
         mime = mimetypes.guess_type(cover_path)[0] or "image/png"
@@ -1520,6 +1795,10 @@ def download_book(book_id):
                 download_name=download_name,
             )
 
+        signed = create_signed_storage_url(book_data["filename"], expires_in=300, download_name=download_name)
+        if signed:
+            return redirect(signed)
+
         file_data = download_storage_file(book_data["filename"])
         return send_file(
             io.BytesIO(file_data),
@@ -1562,10 +1841,32 @@ def preview_book(book_id):
         mime = mimetypes.guess_type(book_data.get("original_name") or book_data["filename"])[0] or "application/pdf"
         if os.path.isfile(local_path):
             return send_from_directory(UPLOAD_FOLDER, book_data["filename"], mimetype=mime)
+        signed = create_signed_storage_url(book_data["filename"], expires_in=600)
+        if signed:
+            return redirect(signed)
         file_data = download_storage_file(book_data["filename"])
         return send_file(io.BytesIO(file_data), mimetype=mime)
     except Exception as e:
         return f"Preview error: {e}", 500
+
+
+@app.route("/read/<int:book_id>")
+def read_book(book_id):
+    if not session.get("user_id"):
+        flash("Please log in to open the LitVerse Reader.", "error")
+        return redirect(url_for("home", section="auth"))
+    book = get_book_by_id(book_id)
+    if not book:
+        abort(404)
+    user = get_user_by_id(session.get("user_id"))
+    user_states = get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}}
+    return render_template(
+        "reader.html",
+        book=book,
+        current_user=user,
+        user_states=user_states,
+        book_progress=user_states.get("progress", {}).get(str(book_id), {"last_page": 1, "progress_pct": 0}),
+    )
 
 
 @app.route("/submit-review/<int:book_id>", methods=["POST"])
@@ -1603,10 +1904,15 @@ def edit_book(book_id):
     category_id = request.form.get("category_id")
     description = request.form.get("description", "").strip()
     try:
-        payload = {"title": title, "author": author, "description": description}
+        payload = {
+            "title": title,
+            "author": author,
+            "description": description,
+            **_book_metadata_from_form(),
+        }
         if category_id:
             payload["category_id"] = int(category_id)
-        supabase.table("books").update(payload).eq("id", book_id).execute()
+        _write_book_with_fallback("update", payload, book_id=book_id)
         save_author_bio(book_id, about_author)
         cover_file = request.files.get("cover")
         if cover_file and cover_file.filename:
@@ -1800,30 +2106,52 @@ def api_user_book_states():
     current = get_user_book_states(user_id)
     is_fav = str(book_id) in current["bookmarks"]
     status = current["statuses"].get(str(book_id), "")
+    existing_prog = current.get("progress", {}).get(str(book_id), {})
+    last_page = int(existing_prog.get("last_page", 1))
+    progress_pct = int(existing_prog.get("progress_pct", 0))
 
     if "is_favorite" in data:
         is_fav = bool(data["is_favorite"])
     if "reading_status" in data:
         candidate = str(data["reading_status"] or "").strip().lower()
         status = candidate if candidate in {"", "reading", "completed", "want"} else status
+    if "last_page" in data:
+        try:
+            last_page = max(1, int(data["last_page"]))
+        except (TypeError, ValueError):
+            pass
+    if "progress_pct" in data:
+        try:
+            progress_pct = max(0, min(100, int(data["progress_pct"])))
+        except (TypeError, ValueError):
+            pass
 
     saved_remote = False
     if supabase:
         try:
             existing = supabase.table("user_book_states").select("id").eq("user_id", user_id).eq("book_id", book_id).execute()
+            full_payload = {
+                "is_favorite": is_fav,
+                "reading_status": status,
+                "last_page": last_page,
+                "progress_pct": progress_pct,
+                "updated_at": _utc_now_iso(),
+            }
+            core_payload = {
+                "is_favorite": is_fav,
+                "reading_status": status,
+                "updated_at": _utc_now_iso(),
+            }
             if existing.data:
-                supabase.table("user_book_states").update({
-                    "is_favorite": is_fav,
-                    "reading_status": status,
-                    "updated_at": _utc_now_iso(),
-                }).eq("id", existing.data[0]["id"]).execute()
+                try:
+                    supabase.table("user_book_states").update(full_payload).eq("id", existing.data[0]["id"]).execute()
+                except Exception:
+                    supabase.table("user_book_states").update(core_payload).eq("id", existing.data[0]["id"]).execute()
             else:
-                supabase.table("user_book_states").insert({
-                    "user_id": user_id,
-                    "book_id": book_id,
-                    "is_favorite": is_fav,
-                    "reading_status": status,
-                }).execute()
+                try:
+                    supabase.table("user_book_states").insert({"user_id": user_id, "book_id": book_id, **full_payload}).execute()
+                except Exception:
+                    supabase.table("user_book_states").insert({"user_id": user_id, "book_id": book_id, **core_payload}).execute()
             saved_remote = True
         except Exception as e:
             if not is_missing_table_error(e):
@@ -1835,14 +2163,16 @@ def api_user_book_states():
             with conn:
                 conn.execute(
                     """
-                    INSERT INTO user_book_states (user_id, book_id, is_favorite, reading_status, updated_at)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO user_book_states (user_id, book_id, is_favorite, reading_status, last_page, progress_pct, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(user_id, book_id) DO UPDATE SET
                         is_favorite = excluded.is_favorite,
                         reading_status = excluded.reading_status,
+                        last_page = excluded.last_page,
+                        progress_pct = excluded.progress_pct,
                         updated_at = excluded.updated_at
                     """,
-                    (user_id, book_id, 1 if is_fav else 0, status, _utc_now_iso()),
+                    (user_id, book_id, 1 if is_fav else 0, status, last_page, progress_pct, _utc_now_iso()),
                 )
         finally:
             conn.close()
@@ -1994,6 +2324,53 @@ def serve_favicon():
         "icon-192.png",
         mimetype="image/png",
     )
+
+
+@app.route("/privacy")
+def privacy_page():
+    return render_template("legal.html", doc_type="privacy")
+
+
+@app.route("/terms")
+def terms_page():
+    return render_template("legal.html", doc_type="terms")
+
+
+@app.route("/copyright")
+def copyright_page():
+    return render_template("legal.html", doc_type="copyright")
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    sitemap_url = url_for("sitemap_xml", _external=True)
+    body = f"User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: {sitemap_url}\n"
+    return app.response_class(body, mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    urls = [
+        url_for("home", _external=True),
+        url_for("privacy_page", _external=True),
+        url_for("terms_page", _external=True),
+        url_for("copyright_page", _external=True),
+    ]
+    for b in get_books():
+        urls.append(url_for("book_details", book_id=b["id"], _external=True))
+    xml_items = "".join(f"<url><loc>{u}</loc></url>" for u in urls)
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{xml_items}</urlset>'
+    return app.response_class(xml, mimetype="application/xml")
+
+
+@app.errorhandler(404)
+def not_found_error(err):
+    return render_template("error.html", code=404, title="Page Not Found", message="The page or book you requested could not be found in LitVerse."), 404
+
+
+@app.errorhandler(500)
+def server_error(err):
+    return render_template("error.html", code=500, title="Server Error", message="Something unexpected happened on our side. Please try again in a moment."), 500
 
 
 @app.route("/health")

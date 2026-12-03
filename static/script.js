@@ -126,13 +126,17 @@ function showToast(message) {
   }, 2600);
 }
 
+function getCsrfToken() {
+  return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+}
+
 function shareBook(bookId, title) {
   const url = `${window.location.origin}/book/${bookId}`;
-  const shareTitle = title || 'Litverse';
+  const shareTitle = title || 'LitVerse';
   if (navigator.share) {
     navigator.share({
       title: shareTitle,
-      text: `Check out "${shareTitle}" on Litverse:`,
+      text: `Check out "${shareTitle}" on LitVerse:`,
       url: url,
     }).catch(() => {});
   } else if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -159,10 +163,13 @@ function copySetupSql() {
 }
 
 function syncBookStateToServer(bookId, payload) {
-  if (document.body.dataset.loggedIn !== 'true') return;
-  fetch('/api/user-book-states', {
+  if (document.body.dataset.loggedIn !== 'true') return Promise.resolve();
+  return fetch('/api/user-book-states', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': getCsrfToken(),
+    },
     body: JSON.stringify({ book_id: Number(bookId), ...payload }),
   }).catch(() => {});
 }
@@ -290,8 +297,64 @@ function populateEditModal(btn) {
   if (aboutEl) aboutEl.value = btn.dataset.aboutAuthor || '';
   document.getElementById('edit-book-category').value = btn.dataset.categoryId || '';
   document.getElementById('edit-book-description').value = btn.dataset.description || '';
+  const langEl = document.getElementById('edit-book-language');
+  if (langEl) langEl.value = btn.dataset.language || 'English';
+  const isbnEl = document.getElementById('edit-book-isbn');
+  if (isbnEl) isbnEl.value = btn.dataset.isbn || '';
+  const yearEl = document.getElementById('edit-book-year');
+  if (yearEl) yearEl.value = btn.dataset.publicationYear || '';
+  const pagesEl = document.getElementById('edit-book-pages');
+  if (pagesEl) pagesEl.value = btn.dataset.pageCount || '';
+  const tagsEl = document.getElementById('edit-book-tags');
+  if (tagsEl) tagsEl.value = btn.dataset.tags || '';
 
   modal.classList.remove('hidden');
+}
+
+async function autofillFromIsbn() {
+  const isbnInput = document.getElementById('upload-book-isbn');
+  const btn = document.getElementById('autofill-isbn-btn');
+  const rawIsbn = (isbnInput?.value || '').replace(/[^0-9Xx]/g, '');
+  if (!rawIsbn) {
+    showToast('Enter an ISBN-10 or ISBN-13 first.');
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Searching...';
+  }
+  try {
+    const res = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${rawIsbn}&format=json&jscmd=data`);
+    const data = await res.json();
+    const record = data[`ISBN:${rawIsbn}`];
+    if (!record) {
+      showToast('No Open Library match found for that ISBN.');
+      return;
+    }
+    const titleEl = document.getElementById('upload-book-title');
+    const authorEl = document.getElementById('upload-book-author');
+    const yearEl = document.getElementById('upload-book-year');
+    const pagesEl = document.getElementById('upload-book-pages');
+    if (titleEl && record.title && !titleEl.value) titleEl.value = record.title;
+    if (authorEl && Array.isArray(record.authors) && record.authors.length && !authorEl.value) {
+      authorEl.value = record.authors.map((a) => a.name).join(', ');
+    }
+    if (yearEl && record.publish_date && !yearEl.value) {
+      const m = String(record.publish_date).match(/\d{4}/);
+      if (m) yearEl.value = m[0];
+    }
+    if (pagesEl && record.number_of_pages && !pagesEl.value) {
+      pagesEl.value = record.number_of_pages;
+    }
+    showToast('✅ Metadata autofilled from Open Library!');
+  } catch (err) {
+    showToast('Could not reach Open Library lookup.');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🔍 Autofill';
+    }
+  }
 }
 
 function closeEditModal() {
@@ -502,8 +565,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Live client-side search & category filtering
+  // Live client-side search, language & category filtering
   const searchInput = document.getElementById('live-search-input');
+  const langSelect = document.getElementById('filter-language-select');
   const sortSelect = document.getElementById('sort-books-select');
   const catPills = document.querySelectorAll('.cat-pill');
   const bookGrid = document.getElementById('books-grid-container');
@@ -512,6 +576,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function filterAndSortBooks() {
     if (!bookGrid) return;
     const query = (searchInput?.value || '').toLowerCase().trim();
+    const selectedLang = (langSelect?.value || 'ALL').toLowerCase();
     const activePill = document.querySelector('.cat-pill.active');
     const selectedCategory = activePill ? activePill.dataset.category : 'ALL';
     const sortVal = sortSelect?.value || 'recent';
@@ -520,12 +585,14 @@ document.addEventListener('DOMContentLoaded', () => {
     let visibleCount = 0;
 
     cards.forEach((card) => {
-      const text = card.textContent.toLowerCase();
+      const text = `${card.textContent} ${card.dataset.isbn || ''} ${card.dataset.tags || ''} ${card.dataset.language || ''}`.toLowerCase();
       const cardCategory = card.dataset.category || '';
+      const cardLang = (card.dataset.language || 'English').toLowerCase();
       const matchesSearch = !query || text.includes(query);
       const matchesCategory = selectedCategory === 'ALL' || cardCategory === selectedCategory;
+      const matchesLang = selectedLang === 'all' || cardLang === selectedLang;
 
-      if (matchesSearch && matchesCategory) {
+      if (matchesSearch && matchesCategory && matchesLang) {
         card.style.display = '';
         visibleCount++;
       } else {
@@ -555,7 +622,54 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (searchInput) searchInput.addEventListener('input', filterAndSortBooks);
+  if (langSelect) langSelect.addEventListener('change', filterAndSortBooks);
   if (sortSelect) sortSelect.addEventListener('change', filterAndSortBooks);
+
+  // Reader Studio controls
+  if (document.body.classList.contains('reader-studio-body')) {
+    const bookId = document.body.dataset.bookId;
+    const modeBtns = document.querySelectorAll('.reader-mode-btn');
+    const savedMode = localStorage.getItem('litverse_reader_mode') || 'dark';
+    const applyReaderMode = (mode) => {
+      document.body.classList.remove('reader-mode-sepia', 'reader-mode-light');
+      if (mode === 'sepia') document.body.classList.add('reader-mode-sepia');
+      if (mode === 'light') document.body.classList.add('reader-mode-light');
+      modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.readerMode === mode));
+      localStorage.setItem('litverse_reader_mode', mode);
+    };
+    applyReaderMode(savedMode);
+    modeBtns.forEach((btn) => btn.addEventListener('click', () => applyReaderMode(btn.dataset.readerMode)));
+
+    const saveProgressBtn = document.getElementById('save-reader-progress-btn');
+    const pageInput = document.getElementById('reader-last-page');
+    const pctInput = document.getElementById('reader-progress-pct');
+    const barFill = document.getElementById('reader-progress-bar-fill');
+    if (saveProgressBtn && bookId) {
+      saveProgressBtn.addEventListener('click', async () => {
+        const last_page = Math.max(1, parseInt(pageInput?.value || '1', 10) || 1);
+        const progress_pct = Math.max(0, Math.min(100, parseInt(pctInput?.value || '0', 10) || 0));
+        if (barFill) barFill.style.width = `${progress_pct}%`;
+        await syncBookStateToServer(bookId, {
+          last_page,
+          progress_pct,
+          reading_status: progress_pct >= 100 ? 'completed' : 'reading',
+        });
+        showToast(`📖 Saved page ${last_page} (${progress_pct}%)`);
+      });
+    }
+
+    const readerFsBtn = document.getElementById('reader-fullscreen-btn');
+    const readerViewport = document.getElementById('reader-viewport');
+    if (readerFsBtn && readerViewport) {
+      readerFsBtn.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      });
+    }
+  }
 
   const sidebarCats = document.querySelectorAll('.sidebar-cat-btn');
 
@@ -592,7 +706,7 @@ function openIdCardModal(name, no, inst, phone) {
       const initials = parts.length >= 2
         ? (parts[0][0] + parts[1][0]).toUpperCase()
         : String(name).trim().slice(0, 2).toUpperCase();
-      avatarEl.textContent = initials || 'VU';
+      avatarEl.textContent = initials || 'LV';
     }
   }
   if (no) document.getElementById('card-student-no').textContent = no;
@@ -681,7 +795,7 @@ async function triggerAppInstall() {
       await deferredPrompt.prompt();
       const choiceResult = await deferredPrompt.userChoice;
       if (choiceResult.outcome === 'accepted') {
-        console.log('User installed Litverse app');
+        console.log('User installed LitVerse app');
       }
       deferredPrompt = null;
       syncInstallButtonState();
@@ -725,6 +839,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeInstallAppModal();
     closeForgotPasswordModal();
+    closePreviewModal();
+    closeEditModal();
+    closeIdCardModal();
+    closeActivityModal();
   }
 });
 

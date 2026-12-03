@@ -4,18 +4,44 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
     <meta name="theme-color" content="#0b0f14" />
+    <meta name="csrf-token" content="{{ csrf_token() }}" />
+    <meta name="description" content="{{ (book['description'] or book['title'])[:155] }}" />
+    <meta property="og:title" content="{{ book['title'] }} | LitVerse" />
+    <meta property="og:description" content="{{ (book['description'] or ('Read ' ~ book['title'] ~ ' on LitVerse Digital Library'))[:180] }}" />
+    <meta property="og:type" content="book" />
+    <meta property="og:url" content="{{ url_for('book_details', book_id=book['id'], _external=True) }}" />
+    {% if book['has_cover'] %}
+      <meta property="og:image" content="{{ url_for('book_cover', book_id=book['id'], _external=True) }}" />
+    {% endif %}
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Litverse" />
+    <meta name="apple-mobile-web-app-title" content="LitVerse" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}" />
-    <title>{{ book['title'] }} | Litverse</title>
+    <title>{{ book['title'] }} | LitVerse</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='12') }}" />
-    <script defer src="{{ url_for('static', filename='script.js', v='12') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
+    <script defer src="{{ url_for('static', filename='script.js', v='13') }}"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Book",
+        "name": {{ book['title'] | tojson }},
+        "author": { "@type": "Person", "name": {{ (book['author'] or 'Unknown Author') | tojson }} },
+        "inLanguage": {{ (book.get('language') or 'English') | tojson }},
+        "url": {{ url_for('book_details', book_id=book['id'], _external=True) | tojson }}{% if book.get('isbn') %},
+        "isbn": {{ book['isbn'] | tojson }}{% endif %}{% if book.get('publication_year') %},
+        "datePublished": {{ (book['publication_year'] | string) | tojson }}{% endif %}{% if book['avg_rating'] and book['avg_rating'] > 0 %},
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": {{ book['avg_rating'] }},
+          "reviewCount": {{ book['review_count'] }}
+        }{% endif %}
+      }
+    </script>
   </head>
   <body class="details-page-body">
     <div class="page-shell detail-shell">
@@ -98,7 +124,37 @@
                   <p class="detail-label">File</p>
                   <p class="detail-value">{{ book['original_name'] }}</p>
                 </div>
+                <div>
+                  <p class="detail-label">Language</p>
+                  <p class="detail-value">{{ book.get('language') or 'English' }}</p>
+                </div>
+                {% if book.get('isbn') %}
+                <div>
+                  <p class="detail-label">ISBN</p>
+                  <p class="detail-value">{{ book['isbn'] }}</p>
+                </div>
+                {% endif %}
+                {% if book.get('publication_year') %}
+                <div>
+                  <p class="detail-label">Published</p>
+                  <p class="detail-value">{{ book['publication_year'] }}</p>
+                </div>
+                {% endif %}
+                {% if book.get('page_count') %}
+                <div>
+                  <p class="detail-label">Pages</p>
+                  <p class="detail-value">{{ book['page_count'] }}</p>
+                </div>
+                {% endif %}
               </div>
+
+              {% if book.get('tags') %}
+                <div class="card-badges" style="margin-bottom: 14px;">
+                  {% for tag in book['tags'].split(',') if tag.strip() %}
+                    <span class="tag">#{{ tag.strip() }}</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
 
               <div class="detail-description">
                 <p class="detail-label">Description</p>
@@ -106,10 +162,11 @@
               </div>
 
               <div class="detail-actions">
-                <button type="button" class="ghost-button preview-trigger" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}">👁️ Preview Book</button>
-                <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button" download>📥 Download Book</a>
+                <a href="{{ url_for('read_book', book_id=book['id']) }}" class="primary-button">📖 Open Reader Studio</a>
+                <button type="button" class="ghost-button preview-trigger" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}">👁️ Quick Preview</button>
+                <a href="{{ url_for('download_book', book_id=book['id']) }}" class="secondary-button" download>📥 Download</a>
                 <button type="button" class="ghost-button share-book-btn" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}">🔗 Share</button>
-                <a href="{{ url_for('home') }}" class="secondary-button">Back to Library</a>
+                <a href="{{ url_for('home') }}" class="ghost-button">Back to Library</a>
               </div>
             </div>
           </div>
@@ -126,7 +183,7 @@
             </div>
           </div>
           <p class="author-bio-text" style="margin-bottom: 0;">
-            {{ book['about_author'] or ((book['author'] or 'This author') ~ ' has contributed "' ~ book['title'] ~ '" to the Litverse Digital Library collection.') }}
+            {{ book['about_author'] or ((book['author'] or 'This author') ~ ' has contributed "' ~ book['title'] ~ '" to the LitVerse Digital Library collection.') }}
           </p>
           {% if author_books %}
             <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--stroke);">
@@ -145,6 +202,7 @@
           <h2>Student Reviews & Ratings</h2>
           {% if logged_in %}
             <form method="post" action="{{ url_for('submit_review', book_id=book['id']) }}" class="stacked-form" style="margin-bottom: 28px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <label>
                 <span>Your Rating</span>
                 <div class="star-rating-picker">
@@ -185,6 +243,7 @@
           </div>
         </div>
       </main>
+      {% include '_footer.html' %}
     </div>
 
     <!-- Preview Modal -->

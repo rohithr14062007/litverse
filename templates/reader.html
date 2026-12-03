@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <meta name="theme-color" content="#0b0f14" />
+    <meta name="csrf-token" content="{{ csrf_token() }}" />
+    <title>{{ book['title'] }} | LitVerse Reader</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
+    <script defer src="{{ url_for('static', filename='script.js', v='13') }}"></script>
+  </head>
+  <body class="reader-studio-body" data-logged-in="true" data-book-id="{{ book['id'] }}">
+    <header class="reader-toolbar" role="banner">
+      <div class="reader-toolbar-left">
+        <a href="{{ url_for('book_details', book_id=book['id']) }}" class="ghost-button small">← Book Info</a>
+        <div class="reader-book-title-wrap">
+          <h1>{{ book['title'] }}</h1>
+          <p>{{ book['author'] or 'Unknown Author' }} • {{ book.get('language') or 'English' }}{% if book.get('page_count') %} • {{ book['page_count'] }} pages{% endif %}</p>
+        </div>
+      </div>
+
+      <div class="reader-toolbar-controls">
+        <div class="reader-mode-group" role="group" aria-label="Reader background theme">
+          <button type="button" class="ghost-button small reader-mode-btn active" data-reader-mode="dark">🌙 Dark</button>
+          <button type="button" class="ghost-button small reader-mode-btn" data-reader-mode="sepia">📜 Sepia</button>
+          <button type="button" class="ghost-button small reader-mode-btn" data-reader-mode="light">☀️ Light</button>
+        </div>
+
+        <form id="reader-progress-form" class="reader-progress-form" onsubmit="return false;">
+          <label for="reader-last-page" class="reader-progress-label">
+            Page
+            <input type="number" id="reader-last-page" min="1" value="{{ book_progress['last_page'] or 1 }}" aria-label="Current page" />
+          </label>
+          <label for="reader-progress-pct" class="reader-progress-label">
+            Progress %
+            <input type="number" id="reader-progress-pct" min="0" max="100" value="{{ book_progress['progress_pct'] or 0 }}" aria-label="Reading progress percentage" />
+          </label>
+          <button type="button" id="save-reader-progress-btn" class="primary-button small">Save Progress</button>
+        </form>
+
+        <button type="button" id="reader-fullscreen-btn" class="ghost-button small" title="Toggle fullscreen">⛶ Fullscreen</button>
+        <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button small" download>📥 Download</a>
+      </div>
+    </header>
+
+    <div class="reader-progress-bar-track" aria-hidden="true">
+      <div class="reader-progress-bar-fill" id="reader-progress-bar-fill" style="width: {{ book_progress['progress_pct'] or 0 }}%;"></div>
+    </div>
+
+    <main class="reader-viewport" id="reader-viewport">
+      <iframe
+        id="reader-frame"
+        src="{{ url_for('preview_book', book_id=book['id']) }}{% if (book_progress['last_page'] or 1) > 1 %}#page={{ book_progress['last_page'] }}{% endif %}"
+        title="LitVerse Document Reader for {{ book['title'] }}"
+      ></iframe>
+    </main>
+  </body>
+</html>

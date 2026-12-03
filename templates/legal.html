@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0f14" />
+    <title>{{ doc_type|title }} Policy | LitVerse</title>
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
+  </head>
+  <body>
+    <div class="page-shell detail-shell">
+      <header class="topbar">
+        <div class="brand-block" onclick="window.location.href='{{ url_for('home') }}'" style="cursor: pointer;">
+          <div class="brand-mark">LV</div>
+          <div>
+            <p class="eyebrow">Digital Library</p>
+            <h1>LitVerse</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <a href="{{ url_for('home') }}" class="ghost-button small">← Back to LitVerse</a>
+        </div>
+      </header>
+
+      <main class="panel">
+        <div class="panel-inner legal-doc">
+          {% if doc_type == 'privacy' %}
+            <span class="section-badge">Legal &amp; Compliance</span>
+            <h2>Privacy Policy</h2>
+            <p class="meta">Effective Date: {{ current_year }}</p>
+            <h3>1. Information We Collect</h3>
+            <p>LitVerse collects only the account information you provide when registering (name, username, email address, optional phone number), optional library pass registration details, reading progress, bookmarks, reviews, and download activity needed to deliver library services.</p>
+            <h3>2. How We Use Information</h3>
+            <p>Your data is used exclusively to authenticate your session, sync your bookmarks and reading progress across devices, issue your digital library pass, and let administrators fulfill book requests.</p>
+            <h3>3. Data Protection &amp; Storage</h3>
+            <p>Passwords are stored using strong cryptographic hashes, form submissions are protected with CSRF tokens, and database tables enforce Row Level Security. You may delete your account and associated personal data at any time from Settings.</p>
+            <h3>4. Contact</h3>
+            <p>For privacy inquiries or data export/deletion assistance, please contact the LitVerse library administrator.</p>
+          {% elif doc_type == 'terms' %}
+            <span class="section-badge">Legal &amp; Compliance</span>
+            <h2>Terms of Service</h2>
+            <p class="meta">Effective Date: {{ current_year }}</p>
+            <h3>1. Acceptable Use</h3>
+            <p>LitVerse is an educational and digital library platform. Users agree to access materials solely for personal study, research, or authorized institutional reading.</p>
+            <h3>2. Account Responsibility</h3>
+            <p>You are responsible for safeguarding your account credentials and ensuring reviews or book requests remain respectful and lawful.</p>
+            <h3>3. Service Availability</h3>
+            <p>We strive to keep LitVerse available worldwide 24/7, though maintenance windows or third-party storage updates may occasionally occur.</p>
+          {% else %}
+            <span class="section-badge">Intellectual Property</span>
+            <h2>Copyright &amp; DMCA Policy</h2>
+            <p class="meta">Effective Date: {{ current_year }}</p>
+            <p>LitVerse respects the intellectual property rights of authors, educators, and publishers worldwide. Library administrators only upload open-access, public-domain, or duly licensed educational works.</p>
+            <h3>Takedown Requests</h3>
+            <p>If you believe any work hosted on LitVerse infringes your copyright, please contact the platform administrator with the book title, URL, proof of ownership, and your contact information. Verified notices are promptly reviewed and removed.</p>
+          {% endif %}
+        </div>
+      </main>
+
+      {% include '_footer.html' %}
+    </div>
+  </body>
+</html>

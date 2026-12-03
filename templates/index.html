@@ -4,18 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
     <meta name="theme-color" content="#0b0f14" />
+    <meta name="csrf-token" content="{{ csrf_token() }}" />
+    <meta name="description" content="LitVerse Digital Library — Curated textbooks, literature, and academic guides with an instant in-browser reader and cross-device reading progress." />
+    <meta property="og:title" content="LitVerse — Global Digital Library" />
+    <meta property="og:description" content="Explore, read, and download curated books in a distraction-free digital studio." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="{{ url_for('static', filename='icon-512.png', _external=True) }}" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Litverse" />
+    <meta name="apple-mobile-web-app-title" content="LitVerse" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}" />
-    <title>Litverse</title>
+    <title>LitVerse | Global Digital Library</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='12') }}" />
-    <script defer src="{{ url_for('static', filename='script.js', v='12') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
+    <script defer src="{{ url_for('static', filename='script.js', v='13') }}"></script>
   </head>
   <body class="{% if logged_in %}logged-in{% endif %} {% if owner_logged %}owner-logged{% endif %}" data-default-section="{{ default_section }}" data-logged-in="{{ 'true' if logged_in else 'false' }}" data-user-states='{{ (user_states or {"bookmarks": [], "statuses": {}}) | tojson }}'>
     <div class="page-shell">
@@ -31,7 +37,7 @@
             </div>
             <div>
               <p class="eyebrow">Digital library</p>
-              <h1>Litverse</h1>
+              <h1>LitVerse</h1>
             </div>
           </div>
           {% if logged_in %}
@@ -118,7 +124,7 @@
             <div class="panel-inner landing-hero">
               <div class="editorial-hero-grid">
                 <div>
-                  <div class="hero-badge">✦ Litverse Digital Library</div>
+                  <div class="hero-badge">✦ LitVerse Digital Library</div>
                   <h1>Your Knowledge Studio, <span class="hero-title-accent">Reimagined.</span></h1>
                   <p class="hero-subtitle">
                     Read curated academic textbooks, storybooks, and reference guides in a distraction-free dark studio.
@@ -255,9 +261,10 @@
                   <p class="auth-box-subtitle">Enter your credentials to access the digital library</p>
                 </div>
                 <form method="post" action="{{ url_for('login') }}" class="stacked-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                   <label>
-                    <span>Username</span>
-                    <input type="text" name="username" placeholder="Enter username" required />
+                    <span>Username or Email</span>
+                    <input type="text" name="username" placeholder="Enter username or email" required />
                   </label>
                   <label>
                     <span>Password</span>
@@ -280,6 +287,7 @@
                   <p class="auth-box-subtitle">Register to get full access to books, downloads, and visitor passes</p>
                 </div>
                 <form method="post" action="{{ url_for('register') }}" class="stacked-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                   <label>
                     <span>Full Name</span>
                     <input type="text" name="name" placeholder="Enter full name" required />
@@ -332,8 +340,14 @@
 
               <form method="get" action="{{ url_for('home') }}" class="filter-form" onsubmit="return false;">
                 <div class="filter-row">
-                  <input type="search" id="live-search-input" name="q" value="{{ search_term }}" placeholder="⚡ Search by title, author, or category..." />
-                  <select id="sort-books-select" title="Sort books">
+                  <input type="search" id="live-search-input" name="q" value="{{ search_term }}" placeholder="⚡ Search by title, author, ISBN, tags, or category..." aria-label="Search books" />
+                  <select id="filter-language-select" title="Filter by language" aria-label="Filter by language">
+                    <option value="ALL">All Languages</option>
+                    {% for lang in available_languages or ['English'] %}
+                      <option value="{{ lang }}" {% if selected_language and selected_language|lower == lang|lower %}selected{% endif %}>{{ lang }}</option>
+                    {% endfor %}
+                  </select>
+                  <select id="sort-books-select" title="Sort books" aria-label="Sort books">
                     <option value="recent">Sort: Most Recent</option>
                     <option value="rating">Sort: Highest Rated</option>
                     <option value="downloads">Sort: Most Downloaded</option>
@@ -345,11 +359,15 @@
 
               <div class="books-grid" id="books-grid-container">
                 {% for book in books %}
+                  {% set prog = (user_states.get('progress', {}) if user_states else {}).get(book['id']|string, {}) %}
                   <article class="book-card horizontal clickable-card"
                            onclick="window.location.href='{{ url_for('book_details', book_id=book['id']) }}'"
                            data-book-url="{{ url_for('book_details', book_id=book['id']) }}"
                            data-book-id="{{ book['id'] }}" 
                            data-category="{{ book['category_name'] or 'Others' }}"
+                           data-language="{{ book.get('language') or 'English' }}"
+                           data-isbn="{{ book.get('isbn') or '' }}"
+                           data-tags="{{ book.get('tags') or '' }}"
                            data-title="{{ book['title'] }}"
                            data-author="{{ book['author'] or '' }}"
                            data-rating="{{ book['avg_rating'] or 0 }}"
@@ -372,6 +390,9 @@
                       <div class="book-card-center">
                         <div class="card-badges">
                           <span class="tag">{{ book['category_name'] or 'General' }}</span>
+                          {% if book.get('language') and book.get('language') != 'English' %}
+                            <span class="tag">{{ book['language'] }}</span>
+                          {% endif %}
                           {% if book['avg_rating'] and book['avg_rating'] > 0 %}
                             <span class="rating-badge">⭐ {{ book['avg_rating'] }} ({{ book['review_count'] }})</span>
                           {% endif %}
@@ -379,9 +400,12 @@
                           {% if book['id'] in downloaded_book_ids %}
                             <span class="downloaded-badge">✓ Downloaded</span>
                           {% endif %}
+                          {% if prog and prog.get('progress_pct', 0) > 0 %}
+                            <span class="section-badge">📖 {{ prog['progress_pct'] }}%</span>
+                          {% endif %}
                         </div>
                         <h3>{{ book['title'] }}</h3>
-                        <p class="meta"><strong>Author:</strong> {{ book['author'] or 'Unknown Author' }} • <span>{{ book['uploaded_at'][:10] if book['uploaded_at'] else 'Library Edition' }}</span></p>
+                        <p class="meta"><strong>Author:</strong> {{ book['author'] or 'Unknown Author' }} • <span>{{ book['uploaded_at'][:10] if book['uploaded_at'] else 'Library Edition' }}</span>{% if book.get('publication_year') %} • <span>{{ book['publication_year'] }}</span>{% endif %}</p>
                         <p class="book-description">{{ (book['description'] or 'No description available.')[:180] }}{% if (book['description'] or '')|length > 180 %}...{% endif %}</p>
                         
                         <div class="status-tracker-row" onclick="event.stopPropagation();">
@@ -399,6 +423,7 @@
                         <button type="button" class="bookmark-btn" data-book-id="{{ book['id'] }}" aria-label="Bookmark book" title="Save to Favorites">♡</button>
                         <button type="button" class="ghost-button small share-book-btn" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}" title="Share book link">🔗 Share</button>
                         <button type="button" class="ghost-button small preview-trigger" data-book-id="{{ book['id'] }}" data-book-title="{{ book['title'] }}">👁️ Preview</button>
+                        <a href="{{ url_for('read_book', book_id=book['id']) }}" class="ghost-button small">📖 Reader</a>
                         <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button small" download>Download</a>
                       </div>
                     </div>
@@ -536,7 +561,7 @@
                           <p class="author-meta-line">{{ author['books']|length }} {{ 'book' if author['books']|length == 1 else 'books' }} in library • {{ author['total_downloads'] }} total downloads</p>
                         </div>
                       </div>
-                      <p class="author-bio-text">{{ author['bio'] or 'Featured author in the Litverse Digital Library collection. Click any book below to preview or download their works.' }}</p>
+                      <p class="author-bio-text">{{ author['bio'] or 'Featured author in the LitVerse Digital Library collection. Click any book below to preview or download their works.' }}</p>
                       <div class="author-books-chips">
                         {% for b in author['books'] %}
                           <a href="{{ url_for('book_details', book_id=b['id']) }}" class="author-book-chip">📖 {{ b['title'] }}</a>
@@ -556,6 +581,7 @@
               <div class="panel-inner">
                 <h2>Upload New Books</h2>
                 <form method="post" action="{{ url_for('upload_file') }}" enctype="multipart/form-data" class="stacked-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                   <label>
                     <span>Book Title</span>
                     <input type="text" name="title" placeholder="Enter book title" required />
@@ -614,7 +640,7 @@
                 </div>
                 <div class="button-row" style="margin-left: auto;">
                   <a href="{{ url_for('settings_page') }}" class="secondary-button small">⚙️ Edit Profile</a>
-                  <button type="button" class="primary-button small" onclick="openIdCardModal('{{ v_name }}', '{{ student_entry['student_no'] if student_entry else '784912' }}', '{{ (student_entry['institution_name'] if student_entry else '') or 'Litverse Digital Library' }}', '{{ (student_entry['phone1'] if student_entry else '') or (current_user['phone'] or '—') }}')">🪪 View Digital Pass</button>
+                  <button type="button" class="primary-button small" onclick="openIdCardModal('{{ v_name }}', '{{ student_entry['student_no'] if student_entry else '784912' }}', '{{ (student_entry['institution_name'] if student_entry else '') or 'LitVerse Digital Library' }}', '{{ (student_entry['phone1'] if student_entry else '') or (current_user['phone'] or '—') }}')">🪪 View Digital Pass</button>
                 </div>
               </div>
             {% endif %}
@@ -623,52 +649,53 @@
               <h2>Visitor Registration &amp; Entry Details</h2>
             </div>
             <form method="post" action="{{ url_for('submit_details') }}" class="stacked-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <div class="details-section">
                 <h3>Personal Details</h3>
                 <div class="details-grid">
                   <label>
-                    <span>Name</span>
+                    <span>Name *</span>
                     <input type="text" name="name" value="{{ current_user['name'] if current_user else '' }}" required />
                   </label>
                   <label>
-                    <span>Email</span>
+                    <span>Email *</span>
                     <input type="email" name="email" value="{{ current_user['email'] if current_user else '' }}" required />
                   </label>
                   <label>
                     <span>Date of Birth</span>
-                    <input type="date" name="date_of_birth" required />
+                    <input type="date" name="date_of_birth" />
                   </label>
                   <label>
-                    <span>Blood Group</span>
-                    <input type="text" name="blood_group" placeholder="e.g. O+, A+" required />
+                    <span>Blood Group (Optional)</span>
+                    <input type="text" name="blood_group" placeholder="e.g. O+, A+" />
                   </label>
                   <label>
-                    <span>Institution</span>
-                    <input type="text" name="institution_name" placeholder="School / College / University" required />
+                    <span>Institution / Organization *</span>
+                    <input type="text" name="institution_name" placeholder="School / College / University / Company" required />
                   </label>
                   <label>
-                    <span>Father's Name</span>
-                    <input type="text" name="fathers_name" placeholder="Father's Full Name" required />
+                    <span>Guardian / Father's Name (Optional)</span>
+                    <input type="text" name="fathers_name" placeholder="Optional" />
                   </label>
                   <label>
-                    <span>Mother's Name</span>
-                    <input type="text" name="mothers_name" placeholder="Mother's Full Name" required />
+                    <span>Guardian / Mother's Name (Optional)</span>
+                    <input type="text" name="mothers_name" placeholder="Optional" />
                   </label>
                   <label>
-                    <span>Nationality</span>
-                    <input type="text" name="nationality" placeholder="Indian" required />
+                    <span>Country / Nationality</span>
+                    <input type="text" name="nationality" placeholder="e.g. United States, India, UK" />
                   </label>
                   <label>
-                    <span>Aadhaar Number</span>
-                    <input type="text" name="aadhaar_number" placeholder="Optional" />
+                    <span>National / Student ID (Optional)</span>
+                    <input type="text" name="aadhaar_number" placeholder="Optional ID number" />
                   </label>
                   <label>
-                    <span>Religion</span>
-                    <input type="text" name="religion" placeholder="Religion" required />
+                    <span>Additional Note / Department (Optional)</span>
+                    <input type="text" name="religion" placeholder="Optional" />
                   </label>
                   <label>
-                    <span>Parent Occupation</span>
-                    <input type="text" name="parent_occupation" placeholder="Parent Occupation" required />
+                    <span>Role / Occupation (Optional)</span>
+                    <input type="text" name="parent_occupation" placeholder="Optional" />
                   </label>
                 </div>
               </div>
@@ -677,29 +704,29 @@
                 <h3>Contact Details</h3>
                 <div class="details-grid">
                   <label>
-                    <span>Phone 1</span>
-                    <input type="tel" name="phone1" pattern="[0-9]{10}" required />
+                    <span>Primary Phone *</span>
+                    <input type="tel" name="phone1" pattern="[+\d\s()-]{7,20}" placeholder="e.g. +1 555 019 2834" required />
                   </label>
                   <label>
-                    <span>Phone 2</span>
-                    <input type="tel" name="phone2" pattern="[0-9]{10}" placeholder="Optional" />
+                    <span>Secondary Phone (Optional)</span>
+                    <input type="tel" name="phone2" pattern="[+\d\s()-]{7,20}" placeholder="Optional" />
                   </label>
                   <label>
-                    <span>Emergency Contact</span>
-                    <input type="tel" name="emergency_contact" pattern="[0-9]{10}" placeholder="10-digit mobile" required />
+                    <span>Emergency Contact (Optional)</span>
+                    <input type="tel" name="emergency_contact" pattern="[+\d\s()-]{7,20}" placeholder="Optional" />
                   </label>
                   <label>
-                    <span>Pincode</span>
-                    <input type="text" name="pincode" placeholder="6-digit Pincode" required />
+                    <span>Postal / ZIP Code</span>
+                    <input type="text" name="pincode" placeholder="Postal / ZIP Code" />
                   </label>
                 </div>
               </div>
 
               <div class="details-section" style="margin-top: 18px;">
-                <h3>Residential Address</h3>
+                <h3>Mailing Address</h3>
                 <label style="display: block; width: 100%;">
-                  <span style="font-weight: 600; margin-bottom: 8px; display: block;">Full Address</span>
-                  <textarea name="address" rows="5" placeholder="Enter complete home / residential address with door no, street, locality..." style="width: 100%; min-height: 120px; padding: 14px 16px; border-radius: 12px; resize: vertical; line-height: 1.5; font-family: inherit;" required></textarea>
+                  <span style="font-weight: 600; margin-bottom: 8px; display: block;">Full Address *</span>
+                  <textarea name="address" rows="4" placeholder="Street address, city, state/province, country..." style="width: 100%; min-height: 110px; padding: 14px 16px; border-radius: 12px; resize: vertical; line-height: 1.5; font-family: inherit;" required></textarea>
                 </label>
               </div>
 
@@ -732,6 +759,7 @@
               <span class="section-badge">Can't find a book? Ask Admin</span>
             </div>
             <form method="post" action="{{ url_for('submit_book_request') }}" class="stacked-form" style="margin-bottom: 28px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <div class="details-grid">
                 <label>
                   <span>Book Title *</span>
@@ -781,6 +809,7 @@
           </div>
         </div>
       {% endif %}
+      {% include '_footer.html' %}
     </div>
 
     <!-- Preview Modal -->
@@ -810,20 +839,14 @@
           <button type="button" class="modal-close" onclick="closeForgotPasswordModal()">&times;</button>
         </div>
         <div class="modal-body">
+          <p class="meta" style="margin-bottom: 14px;">Enter your username or registered email address. If email delivery is enabled, we will send you a secure 30-minute reset link.</p>
           <form method="post" action="{{ url_for('forgot_password') }}" class="stacked-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <label>
               <span>Username or Registered Email</span>
               <input type="text" name="account_id" placeholder="Enter username or registered email" required />
             </label>
-            <label>
-              <span>New Password</span>
-              <input type="password" name="new_password" placeholder="Create new password (min. 6 chars)" required />
-            </label>
-            <label>
-              <span>Confirm New Password</span>
-              <input type="password" name="confirm_password" placeholder="Confirm new password" required />
-            </label>
-            <button type="submit" class="primary-button" style="width: 100%; margin-top: 8px;">Reset Password</button>
+            <button type="submit" class="primary-button" style="width: 100%; margin-top: 8px;">Send Reset Link</button>
           </form>
         </div>
       </div>

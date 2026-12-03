@@ -4,18 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
     <meta name="theme-color" content="#0b0f14" />
+    <meta name="csrf-token" content="{{ csrf_token() }}" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Litverse" />
+    <meta name="apple-mobile-web-app-title" content="LitVerse" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icon-192.png') }}" />
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}" />
-    <title>Admin Dashboard</title>
+    <title>Admin Dashboard | LitVerse</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='9') }}" />
-    <script defer src="{{ url_for('static', filename='script.js', v='9') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='13') }}" />
+    <script defer src="{{ url_for('static', filename='script.js', v='13') }}"></script>
   </head>
   <body>
     <div class="page-shell admin-shell">
@@ -121,9 +122,10 @@
                         <td>{{ book['uploaded_at'][:10] if book['uploaded_at'] else '—' }}</td>
                         <td>
                           <div class="button-row compact-actions">
-                            <button type="button" class="ghost-button small edit-book-trigger" data-book-id="{{ book['id'] }}" data-title="{{ book['title'] }}" data-author="{{ book['author'] }}" data-about-author="{{ book['about_author'] or '' }}" data-category-id="{{ book['category_id'] }}" data-description="{{ book['description'] }}">Edit</button>
+                            <button type="button" class="ghost-button small edit-book-trigger" data-book-id="{{ book['id'] }}" data-title="{{ book['title'] }}" data-author="{{ book['author'] }}" data-about-author="{{ book['about_author'] or '' }}" data-category-id="{{ book['category_id'] }}" data-description="{{ book['description'] }}" data-language="{{ book.get('language') or 'English' }}" data-isbn="{{ book.get('isbn') or '' }}" data-publication-year="{{ book.get('publication_year') or '' }}" data-page-count="{{ book.get('page_count') or '' }}" data-tags="{{ book.get('tags') or '' }}">Edit</button>
                             <a href="{{ url_for('download_book', book_id=book['id']) }}" class="primary-button small" download>Download</a>
                             <form method="post" action="{{ url_for('delete_book', book_id=book['id']) }}" onsubmit="return confirm('Delete this book?');">
+                              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                               <button type="submit" class="secondary-button small danger">Delete</button>
                             </form>
                           </div>
@@ -143,14 +145,42 @@
           <div class="panel-inner">
             <h2>Upload New Books</h2>
             <form method="post" action="{{ url_for('upload_file') }}" enctype="multipart/form-data" class="stacked-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <div class="details-grid">
+                <label>
+                  <span>ISBN (Optional — Autofill Metadata)</span>
+                  <div style="display: flex; gap: 8px;">
+                    <input type="text" id="upload-book-isbn" name="isbn" placeholder="e.g. 9780134685991" />
+                    <button type="button" class="ghost-button small" id="autofill-isbn-btn" onclick="autofillFromIsbn()">🔍 Autofill</button>
+                  </div>
+                </label>
+                <label>
+                  <span>Language</span>
+                  <input type="text" id="upload-book-language" name="language" value="English" placeholder="e.g. English, Hindi, Spanish" />
+                </label>
+              </div>
               <label>
                 <span>Book Title</span>
-                <input type="text" name="title" placeholder="Enter book title" required />
+                <input type="text" id="upload-book-title" name="title" placeholder="Enter book title" required />
               </label>
               <label>
                 <span>Author</span>
-                <input type="text" name="author" placeholder="Enter author name" />
+                <input type="text" id="upload-book-author" name="author" placeholder="Enter author name" />
               </label>
+              <div class="details-grid">
+                <label>
+                  <span>Publication Year (Optional)</span>
+                  <input type="number" id="upload-book-year" name="publication_year" min="1000" max="2100" placeholder="e.g. 2024" />
+                </label>
+                <label>
+                  <span>Page Count (Optional)</span>
+                  <input type="number" id="upload-book-pages" name="page_count" min="1" placeholder="e.g. 320" />
+                </label>
+                <label>
+                  <span>Tags (Comma-separated)</span>
+                  <input type="text" id="upload-book-tags" name="tags" placeholder="e.g. algorithms, reference, exam" />
+                </label>
+              </div>
               <label>
                 <span>About Author (Optional)</span>
                 <textarea name="about_author" rows="2" placeholder="Short biography or background about the author..."></textarea>
@@ -165,7 +195,7 @@
               </label>
               <label>
                 <span>Description</span>
-                <textarea name="description" rows="4" placeholder="Optional short description"></textarea>
+                <textarea id="upload-book-description" name="description" rows="4" placeholder="Optional short description"></textarea>
               </label>
               <label>
                 <span>Choose Book File (PDF / eBook)</span>
@@ -210,14 +240,17 @@
                         <td>
                           <div class="button-row compact-actions">
                             <form method="post" action="{{ url_for('admin_update_request_status', req_id=req['id']) }}">
+                              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                               <input type="hidden" name="status" value="fulfilled" />
                               <button type="submit" class="primary-button small">✓ Fulfilled</button>
                             </form>
                             <form method="post" action="{{ url_for('admin_update_request_status', req_id=req['id']) }}">
+                              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                               <input type="hidden" name="status" value="dismissed" />
                               <button type="submit" class="ghost-button small">Dismiss</button>
                             </form>
                             <form method="post" action="{{ url_for('admin_update_request_status', req_id=req['id']) }}" onsubmit="return confirm('Delete this request?');">
+                              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                               <input type="hidden" name="status" value="delete" />
                               <button type="submit" class="secondary-button small danger">Delete</button>
                             </form>
@@ -238,6 +271,7 @@
           <div class="panel-inner">
             <h2>Library Notice Board</h2>
             <form method="post" action="{{ url_for('admin_create_announcement') }}" class="stacked-form" style="margin-bottom: 26px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <div class="details-grid">
                 <label>
                   <span>Announcement Title *</span>
@@ -274,6 +308,7 @@
                       <p>{{ ann['message'] }}</p>
                     </div>
                     <form method="post" action="{{ url_for('admin_delete_announcement', ann_id=ann['id']) }}" onsubmit="return confirm('Delete this announcement?');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                       <button type="submit" class="secondary-button small danger">Delete</button>
                     </form>
                   </div>
@@ -289,6 +324,7 @@
           <div class="panel-inner">
             <h2>Category Management</h2>
             <form method="post" action="{{ url_for('add_category') }}" class="stacked-form inline-form" style="margin-bottom: 24px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <input type="text" name="name" placeholder="Enter new category name" required style="max-width: 300px;" />
               <button type="submit" class="primary-button small">+ Add Category</button>
             </form>
@@ -307,6 +343,7 @@
                       <td><strong>{{ cat['name'] }}</strong></td>
                       <td>
                         <form method="post" action="{{ url_for('delete_category', category_id=cat['id']) }}" onsubmit="return confirm('Delete category {{ cat['name'] }}?');">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                           <button type="submit" class="secondary-button small danger">Delete</button>
                         </form>
                       </td>
@@ -374,6 +411,7 @@
                 {% set non_admin_count = users | rejectattr('is_admin') | list | length %}
                 {% if non_admin_count > 0 %}
                   <form method="post" action="{{ url_for('admin_remove_other_users') }}" onsubmit="return confirm('Remove all {{ non_admin_count }} non-admin user(s) and their visitor entries, reviews, and downloads? Only Admin will remain.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                     <button type="submit" class="secondary-button small danger">🗑️ Remove All Other Users ({{ non_admin_count }})</button>
                   </form>
                 {% endif %}
@@ -397,6 +435,7 @@
                     </span>
                     {% if not user['is_admin'] and user['username']|lower != 'admin' %}
                       <form method="post" action="{{ url_for('admin_delete_user', user_id=user['id']) }}" onsubmit="return confirm('Remove user {{ user['username'] }}?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                         <button type="submit" class="secondary-button small danger">Remove</button>
                       </form>
                     {% endif %}
@@ -435,6 +474,7 @@
                         <td>{{ r['created_at'][:10] if r['created_at'] else '—' }}</td>
                         <td>
                           <form method="post" action="{{ url_for('admin_delete_review', review_id=r['id']) }}" onsubmit="return confirm('Delete this review?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                             <button type="submit" class="secondary-button small danger">Delete</button>
                           </form>
                         </td>
@@ -449,6 +489,7 @@
           </div>
         </section>
       </main>
+      {% include '_footer.html' %}
     </div>
 
     <!-- Edit Book Modal -->
@@ -460,6 +501,7 @@
         </div>
         <div class="modal-body">
           <form id="edit-book-form" method="post" action="" enctype="multipart/form-data" class="stacked-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <label>
               <span>Title</span>
               <input type="text" id="edit-book-title" name="title" required />
@@ -467,6 +509,28 @@
             <label>
               <span>Author</span>
               <input type="text" id="edit-book-author" name="author" />
+            </label>
+            <div class="details-grid">
+              <label>
+                <span>Language</span>
+                <input type="text" id="edit-book-language" name="language" value="English" />
+              </label>
+              <label>
+                <span>ISBN</span>
+                <input type="text" id="edit-book-isbn" name="isbn" />
+              </label>
+              <label>
+                <span>Publication Year</span>
+                <input type="number" id="edit-book-year" name="publication_year" min="1000" max="2100" />
+              </label>
+              <label>
+                <span>Page Count</span>
+                <input type="number" id="edit-book-pages" name="page_count" min="1" />
+              </label>
+            </div>
+            <label>
+              <span>Tags</span>
+              <input type="text" id="edit-book-tags" name="tags" placeholder="Comma-separated tags" />
             </label>
             <label>
               <span>About Author (Optional)</span>
