@@ -307,6 +307,15 @@ class LitVerseAppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/nonexistent-xyz").status_code, 404)
 
     def test_multilingual_discover_categories_and_manga_pages(self):
+        # Logged-out users are gated behind login for discovery, categories, languages, manga, authors, and search
+        for protected_path in ("/discover", "/categories", "/languages", "/manga", "/authors", "/community", "/book/1"):
+            r = self.client.get(protected_path)
+            self.assertEqual(r.status_code, 302)
+            self.assertIn("section=auth", r.location)
+        self.assertEqual(self.client.get("/api/search-suggest?q=Ponniyin").status_code, 401)
+
+        # Logged-in readers have full access
+        self._register_and_login_reader()
         self.assertEqual(self.client.get("/discover?q=Ponniyin&language=Tamil").status_code, 200)
         self.assertIn(b"Ponniyin Selvan", self.client.get("/languages/Tamil").data)
         self.assertIn(b"Arabic", self.client.get("/languages").data)

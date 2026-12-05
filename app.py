@@ -1814,6 +1814,9 @@ def upload_file():
 
 @app.route("/book/<int:book_id>")
 def book_details(book_id):
+    user, login_redirect = _require_reader_login("Please log in to view book details.")
+    if login_redirect:
+        return login_redirect
     book = get_book_by_id(book_id)
     if not book:
         flash("Book not found.", "error")
@@ -2678,9 +2681,24 @@ def _load_book_bytes(book_data):
     return download_storage_file(book_data["filename"])
 
 
+def _require_reader_login(message="Please log in to access LitVerse."):
+    uid = session.get("user_id")
+    if not uid:
+        flash(message, "error")
+        return None, redirect(url_for("home", section="auth"))
+    user = get_user_by_id(uid)
+    if not user or user.get("is_suspended"):
+        session.clear()
+        flash("Please log in to continue.", "error")
+        return None, redirect(url_for("home", section="auth"))
+    return user, None
+
+
 @app.route("/discover")
 def discover_page():
-    user = get_user_by_id(session.get("user_id"))
+    user, login_redirect = _require_reader_login("Please log in to discover the library catalog.")
+    if login_redirect:
+        return login_redirect
     q = request.args.get("q", "", type=str).strip()
     cat_param = request.args.get("category", "", type=str).strip()
     sub_param = request.args.get("subcategory", "", type=str).strip()
@@ -2770,6 +2788,8 @@ def discover_page():
 
 @app.route("/api/search-suggest")
 def api_search_suggest():
+    if not session.get("user_id"):
+        return jsonify({"error": "Authentication required", "login_url": url_for("home", section="auth"), "suggestions": []}), 401
     q = (request.args.get("q") or "").strip().lower()
     if len(q) < 1:
         return jsonify({"suggestions": []})
@@ -2798,7 +2818,9 @@ def api_search_suggest():
 @app.route("/categories")
 @app.route("/categories/<slug>")
 def categories_page(slug=None):
-    user = get_user_by_id(session.get("user_id"))
+    user, login_redirect = _require_reader_login("Please log in to browse categories.")
+    if login_redirect:
+        return login_redirect
     categories = get_categories()
     subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
     all_books = get_books()
@@ -2835,7 +2857,9 @@ def categories_page(slug=None):
 @app.route("/languages")
 @app.route("/languages/<lang_ref>")
 def languages_page(lang_ref=None):
-    user = get_user_by_id(session.get("user_id"))
+    user, login_redirect = _require_reader_login("Please log in to browse world languages.")
+    if login_redirect:
+        return login_redirect
     languages = lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True)
     all_books = get_books()
     lang_counts = {}
@@ -2869,7 +2893,9 @@ def languages_page(lang_ref=None):
 
 @app.route("/manga")
 def manga_hub_page():
-    user = get_user_by_id(session.get("user_id"))
+    user, login_redirect = _require_reader_login("Please log in to access Manga & Graphic Novels.")
+    if login_redirect:
+        return login_redirect
     type_filter = (request.args.get("type") or "").strip().lower()
     all_books = get_books()
     manga_books = []
@@ -2893,7 +2919,9 @@ def manga_hub_page():
 
 @app.route("/authors")
 def authors_page():
-    user = get_user_by_id(session.get("user_id"))
+    user, login_redirect = _require_reader_login("Please log in to view creators and authors.")
+    if login_redirect:
+        return login_redirect
     all_books = get_books()
     authors = get_authors_directory(all_books)
     creators = lv_svc.get_creator_profiles(supabase, LOCAL_DB_PATH)
@@ -2912,10 +2940,12 @@ def authors_page():
 
 @app.route("/creator/<int:creator_id>")
 def creator_profile_page(creator_id):
+    user, login_redirect = _require_reader_login("Please log in to view creator profiles.")
+    if login_redirect:
+        return login_redirect
     creator = lv_svc.get_creator_by_id(supabase, LOCAL_DB_PATH, creator_id)
     if not creator:
         abort(404)
-    user = get_user_by_id(session.get("user_id"))
     all_books = get_books()
     creator_books = [
         b for b in all_books
@@ -3179,7 +3209,9 @@ def delete_shelf(shelf_id):
 
 @app.route("/community")
 def community_page():
-    user = get_user_by_id(session.get("user_id"))
+    user, login_redirect = _require_reader_login("Please log in to join the reading community.")
+    if login_redirect:
+        return login_redirect
     all_books = get_books()
     book_by_id = {b["id"]: b for b in all_books}
     public_lists = lv_svc.get_public_reading_lists(supabase, LOCAL_DB_PATH, limit=12)

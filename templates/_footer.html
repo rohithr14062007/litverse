@@ -11,7 +11,7 @@
       <p class="meta" style="margin-top: 12px; max-width: 340px;">An international multilingual digital reading library connecting textbooks, world literature, manga, and independent creators.</p>
     </div>
 
-    {% if not session.get('is_admin') %}
+    {% if session.get('user_id') and not session.get('is_admin') %}
       <div class="site-footer-col">
         <h4>Explore</h4>
         <nav aria-label="Explore links">
@@ -27,10 +27,8 @@
         <nav aria-label="Community links">
           <a href="{{ url_for('authors_page') }}">Authors &amp; Creators</a>
           <a href="{{ url_for('community_page') }}">Reader Community</a>
-          {% if session.get('user_id') %}
-            <a href="{{ url_for('creator_hub_page') }}">Creator Publishing Hub</a>
-            <a href="{{ url_for('my_library_page') }}">My Bookshelf</a>
-          {% endif %}
+          <a href="{{ url_for('creator_hub_page') }}">Creator Publishing Hub</a>
+          <a href="{{ url_for('my_library_page') }}">My Bookshelf</a>
         </nav>
       </div>
     {% endif %}

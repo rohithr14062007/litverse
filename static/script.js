@@ -66,6 +66,30 @@ function showSection(id) {
   }
 }
 
+function requireLoginPrompt(event, message) {
+  if (document.body.dataset.loggedIn === 'true') {
+    return true;
+  }
+  if (event) event.preventDefault();
+  const msg = message || 'Please sign in to access LitVerse.';
+  if (document.getElementById('auth')) {
+    showSection('login');
+    showToast(msg);
+    const authEl = document.getElementById('auth');
+    if (authEl) authEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    window.location.href = '/?section=auth';
+  }
+  return false;
+}
+
+function handleProtectedSearchSubmit(event) {
+  if (document.body.dataset.loggedIn === 'true') {
+    return true;
+  }
+  return requireLoginPrompt(event, 'Please sign in to search LitVerse.');
+}
+
 function refreshDownloadsPanel() {
   const container = document.getElementById('downloads-list-container');
   const badge = document.getElementById('downloads-count-badge');
@@ -653,7 +677,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const suggestBox = document.getElementById('global-search-suggest');
   if (globalSearchInput && suggestBox) {
     let suggestTimer = null;
-    globalSearchInput.addEventListener('input', () => {
+    globalSearchInput.addEventListener('click', (evt) => {
+      if (document.body.dataset.loggedIn !== 'true') {
+        globalSearchInput.blur();
+        requireLoginPrompt(evt, 'Please sign in to search LitVerse.');
+      }
+    });
+    globalSearchInput.addEventListener('input', (evt) => {
+      if (document.body.dataset.loggedIn !== 'true') {
+        globalSearchInput.value = '';
+        globalSearchInput.blur();
+        requireLoginPrompt(evt, 'Please sign in to search LitVerse.');
+        return;
+      }
       clearTimeout(suggestTimer);
       const val = globalSearchInput.value.trim();
       if (!val) {
