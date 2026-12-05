@@ -2087,41 +2087,47 @@ body.light-theme .lv-navbar {
 }
 
 .lv-navbar-inner {
-  width: min(1380px, calc(100% - 32px));
+  width: min(1440px, calc(100% - 28px));
   margin: 0 auto;
-  padding: 10px 0;
+  padding: 9px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
+  gap: 12px;
+  flex-wrap: nowrap;
 }
 
 .lv-nav-left,
 .lv-nav-right {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.lv-nav-right {
+  flex-shrink: 0;
 }
 
 .lv-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   text-decoration: none;
   color: var(--text);
+  flex-shrink: 0;
 }
 
 .lv-brand-emblem {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   display: grid;
   place-items: center;
   font-family: var(--font-serif);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   letter-spacing: 0.04em;
   background: linear-gradient(135deg, var(--primary), var(--secondary-accent));
   color: #0F0D18;
@@ -2136,28 +2142,31 @@ body.light-theme .lv-navbar {
 
 .lv-brand-text strong {
   font-family: var(--font-serif);
-  font-size: 1.15rem;
+  font-size: 1.1rem;
+  white-space: nowrap;
 }
 
 .lv-brand-text small {
-  font-size: 0.7rem;
+  font-size: 0.64rem;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .lv-nav-links {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+  gap: 2px;
+  flex-wrap: nowrap;
 }
 
 .lv-nav-item {
-  padding: 7px 11px;
+  padding: 6px 9px;
   border-radius: 8px;
   color: var(--muted);
   text-decoration: none;
-  font-size: 0.86rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
@@ -2176,13 +2185,13 @@ body.light-theme .lv-navbar {
 }
 
 .lv-search-wrap input {
-  width: 240px;
-  padding: 8px 12px;
+  width: clamp(140px, 14vw, 195px);
+  padding: 6px 11px;
   border-radius: 999px;
   border: 1px solid var(--stroke-strong);
   background: var(--surface-1);
   color: var(--text);
-  font-size: 0.84rem;
+  font-size: 0.8rem;
 }
 
 .lv-search-suggest {
@@ -2218,13 +2227,41 @@ body.light-theme .lv-navbar {
 }
 
 .lv-ui-lang-form select {
-  padding: 6px 10px;
+  padding: 6px 26px 6px 9px;
   border-radius: 8px;
-  background: var(--surface-1);
+  background-color: var(--surface-1);
   color: var(--text);
   border: 1px solid var(--stroke-strong);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
+}
+
+.lv-nav-right .ghost-button,
+.lv-nav-right .primary-button,
+.lv-nav-right .profile-pill-link {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1260px) {
+  .lv-brand-text small {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .lv-nav-right .hide-sm {
+    display: none;
+  }
+}
+
+@media (max-width: 1080px) {
+  .lv-navbar-inner,
+  .lv-nav-left,
+  .lv-nav-right,
+  .lv-nav-links {
+    flex-wrap: wrap;
+  }
 }
 
 .lv-notif-wrap {
