@@ -18,50 +18,61 @@
 
       <section class="panel active">
         <div class="panel-inner">
-          <form method="get" action="{{ url_for('discover_page') }}" class="lv-advanced-filter-grid">
-            <input type="search" name="q" value="{{ filters['q'] }}" placeholder="Title, original title, ISBN, series, tags, publisher..." />
-            <select name="category" aria-label="Category">
-              <option value="">All Categories</option>
-              {% for cat in categories %}
-                <option value="{{ cat['name'] }}" {% if filters['category']|lower == cat['name']|lower %}selected{% endif %}>{{ cat['name'] }}</option>
-              {% endfor %}
-            </select>
-            <select name="subcategory" aria-label="Subcategory">
-              <option value="">All Subcategories</option>
-              {% for sub in subcategories %}
-                <option value="{{ sub['name'] }}" {% if filters['subcategory']|lower == sub['name']|lower %}selected{% endif %}>{{ sub['name'] }}</option>
-              {% endfor %}
-            </select>
-            <select name="language" aria-label="Book language">
-              <option value="">All Languages</option>
-              {% for lg in languages %}
-                <option value="{{ lg['name'] }}" {% if filters['language']|lower == lg['name']|lower %}selected{% endif %}>{{ lg['name'] }} ({{ lg['native_name'] }})</option>
-              {% endfor %}
-            </select>
-            <select name="type" aria-label="Book type">
-              <option value="">All Formats / Types</option>
-              {% for bt in book_types_list %}
-                <option value="{{ bt }}" {% if filters['type']|lower == bt|lower %}selected{% endif %}>{{ bt }}</option>
-              {% endfor %}
-            </select>
-            <input type="text" name="author" value="{{ filters['author'] }}" placeholder="Author name" />
-            <input type="number" name="year" value="{{ filters['year'] }}" placeholder="Year (e.g. 2024)" min="1000" max="2100" />
-            <select name="min_rating" aria-label="Minimum rating">
-              <option value="">Any Rating</option>
-              <option value="4" {% if filters['min_rating'] == 4 %}selected{% endif %}>4.0+ Stars</option>
-              <option value="3" {% if filters['min_rating'] == 3 %}selected{% endif %}>3.0+ Stars</option>
-            </select>
-            <select name="sort" aria-label="Sort by">
-              <option value="recent" {% if filters['sort'] == 'recent' %}selected{% endif %}>Recently Added</option>
-              <option value="downloads" {% if filters['sort'] == 'downloads' %}selected{% endif %}>Most Popular</option>
-              <option value="rating" {% if filters['sort'] == 'rating' %}selected{% endif %}>Highest Rated</option>
-              <option value="title" {% if filters['sort'] == 'title' %}selected{% endif %}>Title (A–Z)</option>
-              <option value="author" {% if filters['sort'] == 'author' %}selected{% endif %}>Author (A–Z)</option>
-            </select>
-            <div style="display: flex; gap: 8px;">
-              <button type="submit" class="primary-button small">Apply Filters</button>
-              <a href="{{ url_for('discover_page') }}" class="ghost-button small">Reset</a>
+          {% set has_more_filters = filters['subcategory'] or filters['type'] or filters['author'] or filters['year'] or filters['min_rating'] %}
+          {% set has_any_filter = filters['q'] or filters['category'] or filters['language'] or filters['featured'] or has_more_filters or (filters['sort'] and filters['sort'] != 'recent') %}
+          <form method="get" action="{{ url_for('discover_page') }}" class="lv-discover-form">
+            <div class="lv-discover-bar">
+              <input type="search" name="q" value="{{ filters['q'] }}" placeholder="Search title, author, ISBN, or topic..." aria-label="Search catalog" />
+              <select name="category" aria-label="Category" onchange="this.form.submit()">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                  <option value="{{ cat['name'] }}" {% if filters['category']|lower == cat['name']|lower %}selected{% endif %}>{{ cat['name'] }}</option>
+                {% endfor %}
+              </select>
+              <select name="language" aria-label="Book language" onchange="this.form.submit()">
+                <option value="">All Languages</option>
+                {% for lg in languages %}
+                  <option value="{{ lg['name'] }}" {% if filters['language']|lower == lg['name']|lower %}selected{% endif %}>{{ lg['name'] }}</option>
+                {% endfor %}
+              </select>
+              <select name="sort" aria-label="Sort by" onchange="this.form.submit()">
+                <option value="recent" {% if filters['sort'] == 'recent' %}selected{% endif %}>Recently Added</option>
+                <option value="downloads" {% if filters['sort'] == 'downloads' %}selected{% endif %}>Most Popular</option>
+                <option value="rating" {% if filters['sort'] == 'rating' %}selected{% endif %}>Highest Rated</option>
+                <option value="title" {% if filters['sort'] == 'title' %}selected{% endif %}>Title (A–Z)</option>
+                <option value="author" {% if filters['sort'] == 'author' %}selected{% endif %}>Author (A–Z)</option>
+              </select>
+              <button type="submit" class="primary-button small">Search</button>
+              {% if has_any_filter %}
+                <a href="{{ url_for('discover_page') }}" class="ghost-button small">Reset</a>
+              {% endif %}
             </div>
+
+            <details class="lv-more-filters" {% if has_more_filters %}open{% endif %}>
+              <summary>More Filters (Subcategory, Format, Author, Year, Rating)</summary>
+              <div class="lv-advanced-filter-grid">
+                <select name="subcategory" aria-label="Subcategory">
+                  <option value="">All Subcategories</option>
+                  {% for sub in subcategories %}
+                    <option value="{{ sub['name'] }}" {% if filters['subcategory']|lower == sub['name']|lower %}selected{% endif %}>{{ sub['name'] }}</option>
+                  {% endfor %}
+                </select>
+                <select name="type" aria-label="Book type">
+                  <option value="">All Formats / Types</option>
+                  {% for bt in book_types_list %}
+                    <option value="{{ bt }}" {% if filters['type']|lower == bt|lower %}selected{% endif %}>{{ bt }}</option>
+                  {% endfor %}
+                </select>
+                <input type="text" name="author" value="{{ filters['author'] }}" placeholder="Author name" />
+                <input type="number" name="year" value="{{ filters['year'] }}" placeholder="Year (e.g. 2024)" min="1000" max="2100" />
+                <select name="min_rating" aria-label="Minimum rating">
+                  <option value="">Any Rating</option>
+                  <option value="4" {% if filters['min_rating'] == 4 %}selected{% endif %}>4.0+ Stars</option>
+                  <option value="3" {% if filters['min_rating'] == 3 %}selected{% endif %}>3.0+ Stars</option>
+                </select>
+                <button type="submit" class="secondary-button small">Apply Advanced</button>
+              </div>
+            </details>
           </form>
 
           {% if books %}

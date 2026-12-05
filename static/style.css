@@ -2638,21 +2638,72 @@ body.light-theme .lv-navbar {
 }
 
 /* Filters, Taxonomy & Language Grids */
-.lv-advanced-filter-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+.lv-discover-form {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   margin-bottom: 22px;
 }
 
+.lv-discover-bar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(135px, 1fr)) auto auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.lv-discover-bar input,
+.lv-discover-bar select,
 .lv-advanced-filter-grid input,
 .lv-advanced-filter-grid select {
   padding: 9px 12px;
   border-radius: 10px;
-  background: var(--surface-2);
+  background-color: var(--surface-2);
   border: 1px solid var(--stroke-strong);
   color: var(--text);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
+}
+
+.lv-discover-bar select,
+.lv-advanced-filter-grid select {
+  padding-right: 30px;
+}
+
+.lv-more-filters summary {
+  display: inline-block;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 2px 0;
+}
+
+.lv-more-filters summary:hover {
+  color: var(--primary);
+}
+
+.lv-advanced-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--stroke);
+}
+
+@media (max-width: 960px) {
+  .lv-discover-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lv-discover-bar input {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .lv-discover-bar {
+    grid-template-columns: 1fr;
+  }
 }
 
 .lv-taxonomy-grid {
