@@ -1048,6 +1048,8 @@ def home():
         return redirect(url_for("admin_dashboard"))
 
     section = request.args.get("section", "", type=str).strip()
+    if user and section not in {"requests", "entry", "favorites", "high-rated"}:
+        return redirect(url_for("discover_page"))
     search_term = request.args.get("q", "", type=str).strip()
     selected_category_id = request.args.get("category_id", "", type=int) or None
     selected_language = request.args.get("language", "", type=str).strip()
@@ -1344,7 +1346,7 @@ def login():
     flash("Login successful.", "success")
     if user.get("is_admin"):
         return redirect(url_for("admin_dashboard"))
-    return redirect(url_for("home"))
+    return redirect(url_for("discover_page"))
 
 
 @app.route("/register", methods=["POST"])
@@ -1398,8 +1400,8 @@ def register():
     session["role"] = get_user_role(user)
     session["logged_in"] = True
     session["is_admin"] = bool(user.get("is_admin"))
-    flash("Registration successful! You can now download books.", "success")
-    return redirect(url_for("home"))
+    flash("Registration successful! Welcome to LitVerse.", "success")
+    return redirect(url_for("discover_page"))
 
 
 @app.route("/logout")

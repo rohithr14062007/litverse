@@ -314,9 +314,14 @@ class LitVerseAppTests(unittest.TestCase):
             self.assertIn("section=auth", r.location)
         self.assertEqual(self.client.get("/api/search-suggest?q=Ponniyin").status_code, 401)
 
-        # Logged-in readers have full access
+        # Logged-in readers go straight to Discover without a Home tab
         self._register_and_login_reader()
-        self.assertEqual(self.client.get("/discover?q=Ponniyin&language=Tamil").status_code, 200)
+        home_redir = self.client.get("/")
+        self.assertEqual(home_redir.status_code, 302)
+        self.assertIn("/discover", home_redir.location)
+        disc_resp = self.client.get("/discover?q=Ponniyin&language=Tamil")
+        self.assertEqual(disc_resp.status_code, 200)
+        self.assertNotIn(b">Home<", disc_resp.data)
         self.assertIn(b"Ponniyin Selvan", self.client.get("/languages/Tamil").data)
         self.assertIn(b"Arabic", self.client.get("/languages").data)
         self.assertIn(b"Introduction to Algorithms", self.client.get("/categories/academic").data)

@@ -89,7 +89,8 @@
           </section>
         {% endif %}
 
-        <!-- International Editorial Homepage -->
+        {% if not logged_in %}
+        <!-- Guest Landing Home -->
         <section id="books" class="panel {% if default_section in ('landing', 'books') %}active{% endif %}">
           {% if announcements %}
             <div class="lv-notice-strip">
@@ -521,6 +522,7 @@
           </div>
           {% endif %}
         </section>
+        {% endif %}
 
         {% if logged_in %}
           <section id="favorites" class="panel {% if default_section == 'favorites' %}active{% endif %}">

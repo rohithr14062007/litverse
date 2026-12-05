@@ -23,6 +23,10 @@
           <h1>My Library &amp; Shelves</h1>
           <p class="meta">Organize custom shelves, resume your books, and review your reading statistics.</p>
         </div>
+        <div class="button-row">
+          <a href="{{ url_for('home', section='requests') }}" class="ghost-button small">📩 Request Book</a>
+          <a href="{{ url_for('home', section='entry') }}" class="secondary-button small">🪪 Digital Pass</a>
+        </div>
       </section>
 
       <section class="stats-grid" style="margin-bottom: 22px;">
