@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from supabase import create_client
 
-from flask import Flask, abort, flash, jsonify, redirect, render_template, request, send_file, send_from_directory, session, url_for
+from flask import Flask, abort, flash, g, has_request_context, jsonify, redirect, render_template, request, send_file, send_from_directory, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -41,7 +41,9 @@ from litverse_store import (
     extract_epub_chapters,
     get_local_conn,
     is_missing_table_or_col_error,
+    is_remote_table_missing,
     list_comic_pages,
+    mark_remote_table_missing,
     read_comic_page_bytes,
     seed_taxonomy_and_languages,
     slugify_text,
@@ -124,6 +126,7 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=IS_PRODUCTION,
+    SEND_FILE_MAX_AGE_DEFAULT=3600,
     WTF_CSRF_ENABLED=True,
 )
 
@@ -132,10 +135,31 @@ _rate_buckets = defaultdict(deque)
 _rate_lock = Lock()
 _meta_lock = Lock()
 _meta_cache = {
-    "covers": {"ts": 0.0, "data": None},
-    "bios": {"ts": 0.0, "data": None},
+    "covers": {"ts": 0.0, "data": None, "client": None},
+    "bios": {"ts": 0.0, "data": None, "client": None},
 }
-META_CACHE_TTL = 30.0
+META_CACHE_TTL = 60.0
+
+_catalog_lock = Lock()
+_catalog_cache = {}
+CATALOG_CACHE_TTL = 20.0
+_user_cache = {}
+USER_CACHE_TTL = 10.0
+
+
+def invalidate_user_cache(user_id=None):
+    with _catalog_lock:
+        if user_id is None:
+            _user_cache.clear()
+        else:
+            _user_cache.pop(user_id, None)
+    if has_request_context():
+        req_cache = getattr(g, "_user_by_id_cache", None)
+        if req_cache is not None:
+            if user_id is None:
+                req_cache.clear()
+            else:
+                req_cache.pop(user_id, None)
 
 
 def invalidate_meta_cache(kind=None):
@@ -143,10 +167,38 @@ def invalidate_meta_cache(kind=None):
         if kind in ("covers", "bios"):
             _meta_cache[kind]["ts"] = 0.0
             _meta_cache[kind]["data"] = None
+            _meta_cache[kind]["client"] = None
         else:
             for k in _meta_cache:
                 _meta_cache[k]["ts"] = 0.0
                 _meta_cache[k]["data"] = None
+                _meta_cache[k]["client"] = None
+    invalidate_catalog_cache("books_public")
+
+
+def invalidate_catalog_cache(kind=None):
+    with _catalog_lock:
+        if kind:
+            _catalog_cache.pop(kind, None)
+        else:
+            _catalog_cache.clear()
+
+
+def _get_catalog_cached(kind, loader):
+    now = time.monotonic()
+    with _catalog_lock:
+        entry = _catalog_cache.get(kind)
+        if entry and entry.get("client") is supabase and (now - entry.get("ts", 0.0)) < CATALOG_CACHE_TTL:
+            data = entry["data"]
+            return [dict(r) for r in data] if isinstance(data, list) else dict(data)
+    data = loader()
+    with _catalog_lock:
+        _catalog_cache[kind] = {
+            "client": supabase,
+            "ts": time.monotonic(),
+            "data": [dict(r) for r in data] if isinstance(data, list) else dict(data),
+        }
+    return [dict(r) for r in data] if isinstance(data, list) else dict(data)
 
 
 def get_csrf_token():
@@ -266,9 +318,29 @@ def setup_session_and_db():
 def get_user_by_id(user_id):
     if not user_id or not supabase:
         return None
+    if has_request_context():
+        cache = getattr(g, "_user_by_id_cache", None)
+        if cache is None:
+            cache = {}
+            g._user_by_id_cache = cache
+        if user_id in cache:
+            return dict(cache[user_id]) if cache[user_id] else None
+    now = time.monotonic()
+    with _catalog_lock:
+        entry = _user_cache.get(user_id)
+        if entry and entry.get("client") is supabase and (now - entry.get("ts", 0.0)) < USER_CACHE_TTL:
+            user = dict(entry["data"]) if entry.get("data") else None
+            if has_request_context():
+                g._user_by_id_cache[user_id] = dict(user) if user else None
+            return user
     try:
         response = supabase.table("users").select("*").eq("id", user_id).execute()
-        return response.data[0] if response.data else None
+        user = response.data[0] if response.data else None
+        with _catalog_lock:
+            _user_cache[user_id] = {"client": supabase, "ts": time.monotonic(), "data": dict(user) if user else None}
+        if has_request_context():
+            g._user_by_id_cache[user_id] = dict(user) if user else None
+        return user
     except Exception as e:
         print(f"Error getting user by ID: {e}")
         return None
@@ -345,7 +417,7 @@ def get_cover_map():
     now = time.monotonic()
     with _meta_lock:
         cached = _meta_cache["covers"]
-        if cached["data"] is not None and (now - cached["ts"]) < META_CACHE_TTL:
+        if cached["data"] is not None and cached.get("client") is supabase and (now - cached["ts"]) < META_CACHE_TTL:
             return dict(cached["data"])
 
     cover_map = {}
@@ -364,7 +436,7 @@ def get_cover_map():
     except Exception:
         pass
     with _meta_lock:
-        _meta_cache["covers"] = {"ts": now, "data": dict(cover_map)}
+        _meta_cache["covers"] = {"ts": now, "data": dict(cover_map), "client": supabase}
     return cover_map
 
 
@@ -408,7 +480,7 @@ def get_author_bios():
     now = time.monotonic()
     with _meta_lock:
         cached = _meta_cache["bios"]
-        if cached["data"] is not None and (now - cached["ts"]) < META_CACHE_TTL:
+        if cached["data"] is not None and cached.get("client") is supabase and (now - cached["ts"]) < META_CACHE_TTL:
             return dict(cached["data"])
 
     result = {}
@@ -419,7 +491,7 @@ def get_author_bios():
             if isinstance(data, dict):
                 result = {str(k): str(v) for k, v in data.items() if v}
                 with _meta_lock:
-                    _meta_cache["bios"] = {"ts": now, "data": dict(result)}
+                    _meta_cache["bios"] = {"ts": now, "data": dict(result), "client": supabase}
                 return result
         except Exception:
             pass
@@ -431,6 +503,8 @@ def get_author_bios():
         )
         rows = conn.execute("SELECT book_id, about_author FROM author_bios").fetchall()
         result = {str(r["book_id"]): r["about_author"] for r in rows if r["about_author"]}
+        with _meta_lock:
+            _meta_cache["bios"] = {"ts": now, "data": dict(result), "client": supabase}
         return result
     except Exception:
         return {}
@@ -581,30 +655,39 @@ def get_missing_feature_tables():
 
 
 def get_announcements(limit=10):
-    if supabase:
+    def _load():
+        if supabase and not is_remote_table_missing(supabase, "announcements"):
+            try:
+                res = supabase.table("announcements").select("*").order("is_pinned", desc=True).order("created_at", desc=True).limit(limit).execute()
+                return res.data or []
+            except Exception as e:
+                if is_missing_table_error(e):
+                    mark_remote_table_missing(supabase, "announcements")
+                else:
+                    print(f"Error getting announcements: {e}")
+        conn = None
         try:
-            res = supabase.table("announcements").select("*").order("is_pinned", desc=True).order("created_at", desc=True).limit(limit).execute()
-            return res.data or []
-        except Exception as e:
-            if not is_missing_table_error(e):
-                print(f"Error getting announcements: {e}")
-    conn = None
-    try:
-        conn = _get_local_conn()
-        rows = conn.execute(
-            "SELECT * FROM announcements ORDER BY is_pinned DESC, id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-        return [dict(r) for r in rows]
-    except Exception:
-        return []
-    finally:
-        if conn:
-            conn.close()
+            conn = _get_local_conn()
+            rows = conn.execute(
+                "SELECT * FROM announcements ORDER BY is_pinned DESC, id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        except Exception:
+            return []
+        finally:
+            if conn:
+                conn.close()
+
+    if limit == 10:
+        return _get_catalog_cached("announcements_10", _load)
+    if limit == 5:
+        return _get_catalog_cached("announcements_5", _load)
+    return _load()
 
 
 def get_book_requests(user_id=None):
-    if supabase:
+    if supabase and not is_remote_table_missing(supabase, "book_requests"):
         try:
             q = supabase.table("book_requests").select("*, users(username, name)")
             if user_id:
@@ -618,7 +701,9 @@ def get_book_requests(user_id=None):
                 items.append(item)
             return items
         except Exception as e:
-            if not is_missing_table_error(e):
+            if is_missing_table_error(e):
+                mark_remote_table_missing(supabase, "book_requests")
+            else:
                 print(f"Error getting book requests: {e}")
     conn = None
     try:
@@ -639,7 +724,7 @@ def get_user_book_states(user_id):
     if not user_id:
         return {"bookmarks": [], "statuses": {}, "progress": {}}
     rows = []
-    if supabase:
+    if supabase and not is_remote_table_missing(supabase, "user_book_states"):
         try:
             try:
                 res = supabase.table("user_book_states").select("book_id, is_favorite, reading_status, last_page, progress_pct").eq("user_id", user_id).execute()
@@ -647,7 +732,9 @@ def get_user_book_states(user_id):
                 res = supabase.table("user_book_states").select("book_id, is_favorite, reading_status").eq("user_id", user_id).execute()
             rows = res.data or []
         except Exception as e:
-            if not is_missing_table_error(e):
+            if is_missing_table_error(e):
+                mark_remote_table_missing(supabase, "user_book_states")
+            else:
                 print(f"Error getting user book states: {e}")
             rows = None
     else:
@@ -721,15 +808,19 @@ def conn_total(query_type, **kwargs):
 def get_categories():
     if not supabase:
         return []
-    try:
+
+    def _load():
         try:
-            response = supabase.table("categories").select("*").order("sort_order").order("name").execute()
-        except Exception:
-            response = supabase.table("categories").select("*").order("name").execute()
-        return response.data or []
-    except Exception as e:
-        print(f"Error getting categories: {e}")
-        return []
+            try:
+                response = supabase.table("categories").select("*").order("sort_order").order("name").execute()
+            except Exception:
+                response = supabase.table("categories").select("*").order("name").execute()
+            return response.data or []
+        except Exception as e:
+            print(f"Error getting categories: {e}")
+            return []
+
+    return _get_catalog_cached("categories", _load)
 
 
 def _enrich_book_row(book, rev_data=None, dl_data=None, cover_map=None, author_bios=None, ext_meta_map=None, sub_map=None):
@@ -788,47 +879,56 @@ def _enrich_book_row(book, rev_data=None, dl_data=None, cover_map=None, author_b
 def get_books(search=None, category_id=None, include_unapproved=False):
     if not supabase:
         return []
-    try:
-        query = supabase.table("books").select("*, users(username), categories(name)")
-        if search:
-            search_lower = search.strip().lower()
-            query = query.or_(f"title.ilike.%{search_lower}%,author.ilike.%{search_lower}%")
-        if category_id:
-            query = query.eq("category_id", category_id)
 
-        response = query.order("uploaded_at", desc=True).order("id", desc=True).execute()
-
-        rev_data = {}
-        dl_data = {}
+    def _load():
         try:
-            rev_res = supabase.table("reviews").select("book_id, rating").execute()
-            for r in (rev_res.data or []):
-                rev_data.setdefault(r["book_id"], []).append(r["rating"])
-        except Exception:
-            pass
-        try:
-            dl_res = supabase.table("download_history").select("book_id").execute()
-            for d in (dl_res.data or []):
-                dl_data[d["book_id"]] = dl_data.get(d["book_id"], 0) + 1
-        except Exception:
-            pass
+            query = supabase.table("books").select("*, users(username), categories(name)")
+            if search:
+                search_lower = search.strip().lower()
+                query = query.or_(f"title.ilike.%{search_lower}%,author.ilike.%{search_lower}%")
+            if category_id:
+                query = query.eq("category_id", category_id)
 
-        cover_map = get_cover_map()
-        author_bios = get_author_bios()
-        ext_meta_map = lv_svc.get_all_book_extended_meta(LOCAL_DB_PATH)
-        subs = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
-        sub_map = {s["id"]: s["name"] for s in subs if s.get("id")}
+            response = query.order("uploaded_at", desc=True).order("id", desc=True).execute()
+            raw_rows = response.data or []
+            if not raw_rows:
+                return []
 
-        books = []
-        for book in response.data or []:
-            item = _enrich_book_row(book, rev_data, dl_data, cover_map, author_bios, ext_meta_map, sub_map)
-            if not include_unapproved and item.get("approval_status") not in ("approved", "", None):
-                continue
-            books.append(item)
-        return books
-    except Exception as e:
-        print(f"Error getting books: {e}")
-        return []
+            rev_data = {}
+            dl_data = {}
+            try:
+                rev_res = supabase.table("reviews").select("book_id, rating").execute()
+                for r in (rev_res.data or []):
+                    rev_data.setdefault(r["book_id"], []).append(r["rating"])
+            except Exception:
+                pass
+            try:
+                dl_res = supabase.table("download_history").select("book_id").execute()
+                for d in (dl_res.data or []):
+                    dl_data[d["book_id"]] = dl_data.get(d["book_id"], 0) + 1
+            except Exception:
+                pass
+
+            cover_map = get_cover_map()
+            author_bios = get_author_bios()
+            ext_meta_map = lv_svc.get_all_book_extended_meta(LOCAL_DB_PATH)
+            subs = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+            sub_map = {s["id"]: s["name"] for s in subs if s.get("id")}
+
+            books = []
+            for book in raw_rows:
+                item = _enrich_book_row(book, rev_data, dl_data, cover_map, author_bios, ext_meta_map, sub_map)
+                if not include_unapproved and item.get("approval_status") not in ("approved", "", None):
+                    continue
+                books.append(item)
+            return books
+        except Exception as e:
+            print(f"Error getting books: {e}")
+            return []
+
+    if search is None and category_id is None and not include_unapproved:
+        return _get_catalog_cached("books_public", _load)
+    return _load()
 
 
 def get_book_by_id(book_id):
@@ -941,51 +1041,51 @@ def get_download_history(user_id=None):
 def get_recent_activity(limit=8):
     if not supabase:
         return []
-    
-    activity = []
-    
-    try:
-        # Recent users
-        users = supabase.table("users").select("name, created_at").order("created_at", desc=True).limit(limit).execute()
-        for user in users.data or []:
-            activity.append({
-                "kind": "user",
-                "label": f"New user: {user['name']}",
-                "created_at": user.get("created_at"),
-            })
-        
-        # Recent books
-        books = supabase.table("books").select("title, uploaded_at").order("uploaded_at", desc=True).limit(limit).execute()
-        for book in books.data or []:
-            activity.append({
-                "kind": "book",
-                "label": f"New book: {book['title']}",
-                "created_at": book.get("uploaded_at"),
-            })
-        
-        # Recent downloads
-        downloads = supabase.table("download_history").select("*, books(title)").order("downloaded_at", desc=True).limit(limit).execute()
-        for dl in downloads.data or []:
-            activity.append({
-                "kind": "download",
-                "label": f"Downloaded: {dl.get('books', {}).get('title', 'Unknown')}",
-                "created_at": dl.get("downloaded_at"),
-            })
-        
-        # Recent reviews
-        reviews = supabase.table("reviews").select("*, books(title)").order("created_at", desc=True).limit(limit).execute()
-        for review in reviews.data or []:
-            activity.append({
-                "kind": "review",
-                "label": f"Review: {review.get('books', {}).get('title', 'Unknown')}",
-                "created_at": review.get("created_at"),
-            })
-        
-        activity.sort(key=lambda x: x.get("created_at") or "", reverse=True)
-        return activity[:limit]
-    except Exception as e:
-        print(f"Error getting recent activity: {e}")
-        return []
+
+    def _load():
+        activity = []
+        try:
+            users = supabase.table("users").select("name, created_at").order("created_at", desc=True).limit(limit).execute()
+            for user in users.data or []:
+                activity.append({
+                    "kind": "user",
+                    "label": f"New user: {user['name']}",
+                    "created_at": user.get("created_at"),
+                })
+
+            books = supabase.table("books").select("title, uploaded_at").order("uploaded_at", desc=True).limit(limit).execute()
+            for book in books.data or []:
+                activity.append({
+                    "kind": "book",
+                    "label": f"New book: {book['title']}",
+                    "created_at": book.get("uploaded_at"),
+                })
+
+            downloads = supabase.table("download_history").select("*, books(title)").order("downloaded_at", desc=True).limit(limit).execute()
+            for dl in downloads.data or []:
+                activity.append({
+                    "kind": "download",
+                    "label": f"Downloaded: {dl.get('books', {}).get('title', 'Unknown')}",
+                    "created_at": dl.get("downloaded_at"),
+                })
+
+            reviews = supabase.table("reviews").select("*, books(title)").order("created_at", desc=True).limit(limit).execute()
+            for review in reviews.data or []:
+                activity.append({
+                    "kind": "review",
+                    "label": f"Review: {review.get('books', {}).get('title', 'Unknown')}",
+                    "created_at": review.get("created_at"),
+                })
+
+            activity.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+            return activity[:limit]
+        except Exception as e:
+            print(f"Error getting recent activity: {e}")
+            return []
+
+    if limit == 8:
+        return _get_catalog_cached("recent_activity_8", _load)
+    return _load()
 
 
 def get_student_entries():
@@ -1034,19 +1134,25 @@ def _build_subcategories_by_category_name(categories, subcategories):
 
 
 def _get_recent_download_counts(days=7):
-    counts = {}
     if not supabase:
+        return {}
+
+    def _load():
+        counts = {}
+        try:
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            rows = supabase.table("download_history").select("book_id, downloaded_at").gte("downloaded_at", cutoff).execute().data or []
+            for r in rows:
+                bid = r.get("book_id")
+                if bid:
+                    counts[bid] = counts.get(bid, 0) + 1
+        except Exception:
+            pass
         return counts
-    try:
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        rows = supabase.table("download_history").select("book_id, downloaded_at").gte("downloaded_at", cutoff).execute().data or []
-        for r in rows:
-            bid = r.get("book_id")
-            if bid:
-                counts[bid] = counts.get(bid, 0) + 1
-    except Exception:
-        pass
-    return counts
+
+    if days == 7:
+        return _get_catalog_cached("recent_dl_7", _load)
+    return _load()
 
 
 @app.route("/")
@@ -1189,7 +1295,7 @@ def home():
         page=page,
         total_pages=total_pages,
         search_term=search_term,
-        recent_activity=get_recent_activity(),
+        recent_activity=[],
         announcements=announcements,
         my_requests=my_requests,
         user_states=user_states,
@@ -1307,6 +1413,7 @@ def reset_password_token(token):
         supabase.table("users").update({
             "password_hash": generate_password_hash(new_password)
         }).eq("id", data["uid"]).execute()
+        invalidate_user_cache(data["uid"])
         flash("Your password has been updated. Please log in.", "success")
     except Exception as e:
         flash(f"Error updating password: {e}", "error")
@@ -1457,6 +1564,7 @@ def update_profile():
             "email": email,
             "phone": phone or None,
         }).eq("id", session["user_id"]).execute()
+        invalidate_user_cache(session["user_id"])
         flash("Profile updated successfully.", "success")
     except Exception as e:
         flash(f"Error updating profile: {e}", "error")
@@ -1499,6 +1607,7 @@ def change_password():
         supabase.table("users").update({
             "password_hash": generate_password_hash(new_password)
         }).eq("id", session["user_id"]).execute()
+        invalidate_user_cache(session["user_id"])
         flash("Your password was changed successfully.", "success")
     except Exception as e:
         flash(f"Error changing password: {e}", "error")
@@ -1532,6 +1641,7 @@ def delete_user_by_id(user_id):
             remove_book_cover(book["id"])
 
         supabase.table("books").delete().eq("uploaded_by", user_id).execute()
+        invalidate_catalog_cache("books_public")
 
     supabase.table("reviews").delete().eq("user_id", user_id).execute()
     supabase.table("download_history").delete().eq("user_id", user_id).execute()
@@ -1542,6 +1652,7 @@ def delete_user_by_id(user_id):
         except Exception:
             pass
     supabase.table("users").delete().eq("id", user_id).execute()
+    invalidate_user_cache(user_id)
 
 
 @app.route("/settings/delete-account", methods=["POST"])
@@ -1707,6 +1818,8 @@ def _write_book_with_fallback(action, payload, book_id=None):
                 return supabase.table("books").insert(fallback_payload).execute()
             return supabase.table("books").update(fallback_payload).eq("id", book_id).execute()
         raise
+    finally:
+        invalidate_catalog_cache("books_public")
 
 
 def _handle_book_upload(creator_profile=None, redirect_endpoint="home"):
@@ -2015,6 +2128,7 @@ def delete_book(book_id):
             save_author_bio(book_id, "")
             
             supabase.table("books").delete().eq("id", book_id).execute()
+            invalidate_catalog_cache("books_public")
             flash(f"{book_data['title']} was removed.", "success")
         else:
             flash("Book not found.", "error")
@@ -2094,6 +2208,8 @@ def download_book(book_id):
                 "user_id": session["user_id"],
                 "book_id": book_id,
             }).execute()
+            invalidate_catalog_cache("books_public")
+            invalidate_catalog_cache("recent_dl_7")
         except Exception as log_err:
             print(f"Warning: Could not record download history: {log_err}")
 
@@ -2212,6 +2328,7 @@ def submit_review(book_id):
             "rating": rating,
             "comment": comment
         }).execute()
+        invalidate_catalog_cache("books_public")
         flash("Review submitted successfully!", "success")
     except Exception as e:
         flash(f"Error submitting review: {e}", "error")
@@ -2268,6 +2385,7 @@ def admin_delete_review(review_id):
         return redirect(url_for("home"))
     try:
         supabase.table("reviews").delete().eq("id", review_id).execute()
+        invalidate_catalog_cache("books_public")
         flash("Review deleted successfully.", "success")
     except Exception as e:
         flash(f"Error deleting review: {e}", "error")
@@ -2389,6 +2507,8 @@ def admin_create_announcement():
                 )
         finally:
             conn.close()
+    invalidate_catalog_cache("announcements_5")
+    invalidate_catalog_cache("announcements_10")
     flash("Library announcement posted!", "success")
     return redirect(url_for("admin_dashboard"))
 
@@ -2414,6 +2534,8 @@ def admin_delete_announcement(ann_id):
                 conn.execute("DELETE FROM announcements WHERE id = ?", (ann_id,))
         finally:
             conn.close()
+    invalidate_catalog_cache("announcements_5")
+    invalidate_catalog_cache("announcements_10")
     flash("Announcement removed.", "success")
     return redirect(url_for("admin_dashboard"))
 
@@ -2528,6 +2650,7 @@ def add_category():
     if name:
         try:
             supabase.table("categories").insert({"name": name}).execute()
+            invalidate_catalog_cache("categories")
             flash(f"Category '{name}' added successfully.", "success")
         except Exception as e:
             flash(f"Error adding category: {e}", "error")
@@ -2541,6 +2664,8 @@ def delete_category(category_id):
         return redirect(url_for("home"))
     try:
         supabase.table("categories").delete().eq("id", category_id).execute()
+        invalidate_catalog_cache("categories")
+        invalidate_catalog_cache("books_public")
         flash("Category deleted successfully.", "success")
     except Exception as e:
         flash(f"Error deleting category: {e}", "error")
@@ -3165,6 +3290,7 @@ def creator_delete_book(book_id):
         remove_storage_file(book.get("filename"))
         remove_book_cover(book_id)
         supabase.table("books").delete().eq("id", book_id).execute()
+        invalidate_catalog_cache("books_public")
         flash("Publication removed.", "success")
     except Exception as exc:
         flash(f"Could not delete publication: {exc}", "error")
@@ -3458,6 +3584,7 @@ def api_ui_language():
     if uid and supabase:
         try:
             supabase.table("users").update({"preferred_ui_lang": code}).eq("id", uid).execute()
+            invalidate_user_cache(uid)
         except Exception:
             pass
     if request.is_json:
@@ -3480,6 +3607,7 @@ def admin_book_approval(book_id):
         except Exception:
             pass
         lv_svc.save_book_extended_meta(LOCAL_DB_PATH, book_id, {**book, "approval_status": status})
+        invalidate_catalog_cache("books_public")
         if book.get("uploaded_by"):
             lv_svc.create_notification(
                 supabase,
@@ -3509,6 +3637,7 @@ def admin_book_feature(book_id):
         except Exception:
             pass
         lv_svc.save_book_extended_meta(LOCAL_DB_PATH, book_id, {**book, field: new_val})
+        invalidate_catalog_cache("books_public")
         flash("Book highlight updated.", "success")
     return redirect(url_for("admin_dashboard"))
 
@@ -3520,6 +3649,7 @@ def admin_review_creator(app_id):
         return redirect(url_for("home"))
     action = request.form.get("action", "approve").strip().lower()
     lv_svc.review_creator_application(supabase, LOCAL_DB_PATH, app_id, action, session.get("user_id"))
+    invalidate_user_cache()
     flash(f"Creator application {action}d.", "success")
     return redirect(url_for("admin_dashboard"))
 
@@ -3608,10 +3738,12 @@ def admin_user_control(user_id):
     try:
         if action == "toggle_suspend":
             supabase.table("users").update({"is_suspended": not bool(user.get("is_suspended"))}).eq("id", user_id).execute()
+            invalidate_user_cache(user_id)
             flash(f"Updated suspension status for @{user.get('username')}.", "success")
         elif action == "toggle_creator":
             new_state = not bool(user.get("is_creator"))
             supabase.table("users").update({"is_creator": new_state}).eq("id", user_id).execute()
+            invalidate_user_cache(user_id)
             if new_state:
                 lv_svc.upsert_creator_profile(supabase, LOCAL_DB_PATH, user_id, user.get("username", ""), user.get("name") or user.get("username") or "Creator")
             flash(f"Updated creator permission for @{user.get('username')}.", "success")

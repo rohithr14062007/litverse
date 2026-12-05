@@ -1,20 +1,61 @@
 """Database services for LitVerse with Supabase primary storage and SQLite fallback."""
 
+import time
+from threading import Lock
+
 from litverse_store import (
     get_local_conn,
     is_missing_table_or_col_error,
+    is_remote_table_missing,
+    mark_remote_table_missing,
     slugify_text,
     utc_now_iso,
 )
 
+_svc_cache_lock = Lock()
+_svc_cache = {}
+SVC_CACHE_TTL = 20.0
+
+
+def invalidate_service_cache(kind=None):
+    with _svc_cache_lock:
+        if kind:
+            _svc_cache.pop(kind, None)
+        else:
+            _svc_cache.clear()
+
+
+def _get_svc_cached(kind, supabase, local_db_path, loader):
+    now = time.monotonic()
+    with _svc_cache_lock:
+        entry = _svc_cache.get(kind)
+        if (
+            entry
+            and entry.get("client") is supabase
+            and entry.get("local_db_path") == local_db_path
+            and (now - entry.get("ts", 0.0)) < SVC_CACHE_TTL
+        ):
+            return [dict(r) for r in entry["data"]]
+    rows = loader()
+    with _svc_cache_lock:
+        _svc_cache[kind] = {
+            "client": supabase,
+            "local_db_path": local_db_path,
+            "ts": time.monotonic(),
+            "data": [dict(r) for r in rows],
+        }
+    return [dict(r) for r in rows]
+
 
 def _table_query(supabase, table_name, fn, local_fn):
     """Execute fn() against Supabase and fall back to local_fn() when optional tables/columns are missing."""
-    if supabase:
+    if supabase and not is_remote_table_missing(supabase, table_name):
         try:
             return fn()
         except Exception as exc:
-            if not is_missing_table_or_col_error(exc):
+            if is_missing_table_or_col_error(exc):
+                mark_remote_table_missing(supabase, table_name)
+            else:
                 print(f"Warning [{table_name}]: {exc}")
     return local_fn()
 
@@ -26,8 +67,6 @@ def _table_query(supabase, table_name, fn, local_fn):
 def get_subcategories(supabase, local_db_path, category_id=None):
     def remote():
         q = supabase.table("subcategories").select("*, categories(name)").order("sort_order").order("name")
-        if category_id:
-            q = q.eq("category_id", int(category_id))
         rows = q.execute().data or []
         out = []
         for r in rows:
@@ -40,18 +79,21 @@ def get_subcategories(supabase, local_db_path, category_id=None):
     def local():
         conn = get_local_conn(local_db_path)
         try:
-            if category_id:
-                rows = conn.execute(
-                    "SELECT * FROM subcategories WHERE category_id = ? ORDER BY sort_order, name",
-                    (int(category_id),),
-                ).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM subcategories ORDER BY category_id, sort_order, name").fetchall()
+            rows = conn.execute("SELECT * FROM subcategories ORDER BY category_id, sort_order, name").fetchall()
             return [dict(r) for r in rows]
         finally:
             conn.close()
 
-    return _table_query(supabase, "subcategories", remote, local)
+    rows = _get_svc_cached(
+        "subcategories",
+        supabase,
+        local_db_path,
+        lambda: _table_query(supabase, "subcategories", remote, local),
+    )
+    if category_id:
+        cid = int(category_id)
+        return [r for r in rows if r.get("category_id") == cid]
+    return rows
 
 
 def create_subcategory(supabase, local_db_path, category_id, name, category_name=""):
@@ -77,7 +119,9 @@ def create_subcategory(supabase, local_db_path, category_id, name, category_name
         finally:
             conn.close()
 
-    return _table_query(supabase, "subcategories", remote, local)
+    res = _table_query(supabase, "subcategories", remote, local)
+    invalidate_service_cache("subcategories")
+    return res
 
 
 def delete_subcategory(supabase, local_db_path, sub_id):
@@ -94,28 +138,31 @@ def delete_subcategory(supabase, local_db_path, sub_id):
         finally:
             conn.close()
 
-    return _table_query(supabase, "subcategories", remote, local)
+    res = _table_query(supabase, "subcategories", remote, local)
+    invalidate_service_cache("subcategories")
+    return res
 
 
 def get_languages(supabase, local_db_path, active_only=True):
     def remote():
-        q = supabase.table("languages").select("*").order("sort_order").order("name")
-        if active_only:
-            q = q.eq("is_active", True)
-        return q.execute().data or []
+        return supabase.table("languages").select("*").order("sort_order").order("name").execute().data or []
 
     def local():
         conn = get_local_conn(local_db_path)
         try:
-            sql = "SELECT * FROM languages"
-            if active_only:
-                sql += " WHERE is_active = 1"
-            sql += " ORDER BY sort_order, name"
-            return [dict(r) for r in conn.execute(sql).fetchall()]
+            return [dict(r) for r in conn.execute("SELECT * FROM languages ORDER BY sort_order, name").fetchall()]
         finally:
             conn.close()
 
-    return _table_query(supabase, "languages", remote, local)
+    rows = _get_svc_cached(
+        "languages",
+        supabase,
+        local_db_path,
+        lambda: _table_query(supabase, "languages", remote, local),
+    )
+    if active_only:
+        return [r for r in rows if bool(r.get("is_active", 1))]
+    return rows
 
 
 def add_language(supabase, local_db_path, code, name, native_name, is_rtl=False):
@@ -140,6 +187,7 @@ def add_language(supabase, local_db_path, code, name, native_name, is_rtl=False)
             conn.close()
 
     _table_query(supabase, "languages", remote, local)
+    invalidate_service_cache("languages")
 
 
 def toggle_language(supabase, local_db_path, lang_id):
@@ -160,6 +208,7 @@ def toggle_language(supabase, local_db_path, lang_id):
             conn.close()
 
     _table_query(supabase, "languages", remote, local)
+    invalidate_service_cache("languages")
 
 
 # ==========================================
@@ -562,7 +611,12 @@ def get_creator_profiles(supabase, local_db_path):
         finally:
             conn.close()
 
-    return _table_query(supabase, "creator_profiles", remote, local)
+    return _get_svc_cached(
+        "creator_profiles",
+        supabase,
+        local_db_path,
+        lambda: _table_query(supabase, "creator_profiles", remote, local),
+    )
 
 
 def get_creator_by_user(supabase, local_db_path, user_id):
@@ -644,7 +698,9 @@ def upsert_creator_profile(supabase, local_db_path, user_id, username, pen_name,
         finally:
             conn.close()
 
-    return _table_query(supabase, "creator_profiles", remote, local)
+    row = _table_query(supabase, "creator_profiles", remote, local)
+    invalidate_service_cache("creator_profiles")
+    return row
 
 
 def submit_creator_application(supabase, local_db_path, user_id, username, pen_name, creator_type, languages, portfolio_url, bio, rights_confirmed=True):

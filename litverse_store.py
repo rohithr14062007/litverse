@@ -4,11 +4,17 @@ import html
 import io
 import re
 import sqlite3
+import time
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from threading import Lock
 
 from litverse_catalog import CATEGORY_TAXONOMY, DEFAULT_LANGUAGES
+
+_remote_missing_lock = Lock()
+_remote_missing_tables = {}
+REMOTE_MISSING_TTL = 300.0
 
 
 def utc_now_iso():
@@ -25,6 +31,47 @@ def is_missing_table_or_col_error(err):
         or "does not exist" in msg.lower()
         or "schema cache" in msg.lower()
     )
+
+
+def is_remote_table_missing(supabase, table_name):
+    """Return True if this Supabase client recently reported table_name missing (PGRST205/42P01)."""
+    if not supabase or not table_name:
+        return False
+    now = time.monotonic()
+    with _remote_missing_lock:
+        entry = _remote_missing_tables.get(id(supabase))
+        if not entry or entry.get("client") is not supabase:
+            return False
+        ts = entry["tables"].get(table_name)
+        return ts is not None and (now - ts) < REMOTE_MISSING_TTL
+
+
+def mark_remote_table_missing(supabase, table_name):
+    """Remember that table_name is unavailable on this Supabase client to skip repeated slow HTTP errors."""
+    if not supabase or not table_name:
+        return
+    now = time.monotonic()
+    with _remote_missing_lock:
+        key = id(supabase)
+        entry = _remote_missing_tables.get(key)
+        if not entry or entry.get("client") is not supabase:
+            entry = {"client": supabase, "tables": {}}
+            _remote_missing_tables[key] = entry
+        entry["tables"][table_name] = now
+
+
+def clear_remote_table_cache(supabase=None, table_name=None):
+    with _remote_missing_lock:
+        if supabase is None:
+            _remote_missing_tables.clear()
+            return
+        entry = _remote_missing_tables.get(id(supabase))
+        if not entry or entry.get("client") is not supabase:
+            return
+        if table_name:
+            entry["tables"].pop(table_name, None)
+        else:
+            _remote_missing_tables.pop(id(supabase), None)
 
 
 def get_local_conn(local_db_path):
@@ -250,7 +297,7 @@ def seed_taxonomy_and_languages(supabase, local_db_path):
                     if res.data:
                         cat_by_name[cname.lower()] = res.data[0]
                 cat_row = cat_by_name.get(cname.lower())
-                if cat_row:
+                if cat_row and not is_remote_table_missing(supabase, "subcategories"):
                     try:
                         existing_subs = supabase.table("subcategories").select("name").eq("category_id", cat_row["id"]).execute().data or []
                         existing_sub_names = {s["name"].strip().lower() for s in existing_subs if s.get("name")}
@@ -262,24 +309,27 @@ def seed_taxonomy_and_languages(supabase, local_db_path):
                                     "slug": slugify_text(sub_name),
                                     "sort_order": idx,
                                 }).execute()
-                    except Exception:
-                        pass
-            try:
-                supabase.table("languages").delete().eq("code", "ar").execute()
-                existing_langs = supabase.table("languages").select("code").execute().data or []
-                existing_codes = {l["code"].lower() for l in existing_langs if l.get("code")}
-                for idx, lang in enumerate(DEFAULT_LANGUAGES, start=1):
-                    if lang["code"].lower() not in existing_codes:
-                        supabase.table("languages").insert({
-                            "code": lang["code"],
-                            "name": lang["name"],
-                            "native_name": lang["native_name"],
-                            "is_rtl": lang["is_rtl"],
-                            "is_active": True,
-                            "sort_order": idx,
-                        }).execute()
-            except Exception:
-                pass
+                    except Exception as exc:
+                        if is_missing_table_or_col_error(exc):
+                            mark_remote_table_missing(supabase, "subcategories")
+            if not is_remote_table_missing(supabase, "languages"):
+                try:
+                    supabase.table("languages").delete().eq("code", "ar").execute()
+                    existing_langs = supabase.table("languages").select("code").execute().data or []
+                    existing_codes = {l["code"].lower() for l in existing_langs if l.get("code")}
+                    for idx, lang in enumerate(DEFAULT_LANGUAGES, start=1):
+                        if lang["code"].lower() not in existing_codes:
+                            supabase.table("languages").insert({
+                                "code": lang["code"],
+                                "name": lang["name"],
+                                "native_name": lang["native_name"],
+                                "is_rtl": lang["is_rtl"],
+                                "is_active": True,
+                                "sort_order": idx,
+                            }).execute()
+                except Exception as exc:
+                    if is_missing_table_or_col_error(exc):
+                        mark_remote_table_missing(supabase, "languages")
         except Exception:
             pass
 
