@@ -2663,16 +2663,18 @@ body.light-theme .lv-navbar {
 
 .lv-cat-directory {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 12px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 
 .lv-cat-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  padding: 16px 18px;
+  gap: 6px;
+  min-width: 0;
+  padding: 13px 14px;
   border-radius: 14px;
   background: var(--surface-1);
   border: 1px solid var(--stroke);
@@ -2697,20 +2699,38 @@ body.light-theme .lv-navbar {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .lv-cat-top strong {
   font-family: var(--font-serif);
-  font-size: 1.08rem;
+  font-size: 0.96rem;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lv-cat-count {
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: var(--secondary-accent);
   white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1080px) {
+  .lv-cat-directory {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .lv-cat-directory {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .lv-cat-summary {
