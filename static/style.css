@@ -2087,13 +2087,13 @@ body.light-theme .lv-navbar {
 }
 
 .lv-navbar-inner {
-  width: min(1440px, calc(100% - 28px));
+  width: min(1480px, calc(100% - 32px));
   margin: 0 auto;
-  padding: 9px 0;
+  padding: 14px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   flex-wrap: nowrap;
 }
 
@@ -2101,7 +2101,7 @@ body.light-theme .lv-navbar {
 .lv-nav-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   flex-wrap: nowrap;
   min-width: 0;
 }
@@ -2113,21 +2113,21 @@ body.light-theme .lv-navbar {
 .lv-brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 11px;
   text-decoration: none;
   color: var(--text);
   flex-shrink: 0;
 }
 
 .lv-brand-emblem {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
   display: grid;
   place-items: center;
   font-family: var(--font-serif);
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: 1rem;
   letter-spacing: 0.04em;
   background: linear-gradient(135deg, var(--primary), var(--secondary-accent));
   color: #0F0D18;
@@ -2137,17 +2137,17 @@ body.light-theme .lv-navbar {
 .lv-brand-text {
   display: flex;
   flex-direction: column;
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .lv-brand-text strong {
   font-family: var(--font-serif);
-  font-size: 1.1rem;
+  font-size: 1.22rem;
   white-space: nowrap;
 }
 
 .lv-brand-text small {
-  font-size: 0.64rem;
+  font-size: 0.72rem;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -2155,16 +2155,16 @@ body.light-theme .lv-navbar {
 .lv-nav-links {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 5px;
   flex-wrap: nowrap;
 }
 
 .lv-nav-item {
-  padding: 6px 9px;
-  border-radius: 8px;
+  padding: 9px 13px;
+  border-radius: 10px;
   color: var(--muted);
   text-decoration: none;
-  font-size: 0.82rem;
+  font-size: 0.92rem;
   font-weight: 600;
   white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
@@ -2185,13 +2185,13 @@ body.light-theme .lv-navbar {
 }
 
 .lv-search-wrap input {
-  width: clamp(140px, 14vw, 195px);
-  padding: 6px 11px;
+  width: clamp(185px, 18vw, 250px);
+  padding: 9px 15px;
   border-radius: 999px;
   border: 1px solid var(--stroke-strong);
   background: var(--surface-1);
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: 0.88rem;
 }
 
 .lv-search-suggest {
@@ -2227,18 +2227,20 @@ body.light-theme .lv-navbar {
 }
 
 .lv-ui-lang-form select {
-  padding: 6px 26px 6px 9px;
-  border-radius: 8px;
+  padding: 9px 28px 9px 12px;
+  border-radius: 10px;
   background-color: var(--surface-1);
   color: var(--text);
   border: 1px solid var(--stroke-strong);
-  font-size: 0.76rem;
+  font-size: 0.86rem;
   font-weight: 600;
 }
 
 .lv-nav-right .ghost-button,
 .lv-nav-right .primary-button,
 .lv-nav-right .profile-pill-link {
+  padding: 9px 15px;
+  font-size: 0.88rem;
   white-space: nowrap;
   flex-shrink: 0;
 }
