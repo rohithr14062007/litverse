@@ -1,11 +1,51 @@
 <footer class="site-footer" role="contentinfo">
-  <div class="site-footer-inner">
-    <p>&copy; {{ current_year }} <strong>LitVerse</strong> Digital Library. Built for global readers.</p>
-    <nav class="footer-links" aria-label="Legal and compliance links">
-      <a href="{{ url_for('privacy_page') }}">Privacy Policy</a>
-      <a href="{{ url_for('terms_page') }}">Terms of Service</a>
-      <a href="{{ url_for('copyright_page') }}">Copyright / DMCA</a>
-      <a href="{{ url_for('sitemap_xml') }}">Sitemap</a>
-    </nav>
+  <div class="site-footer-grid">
+    <div class="site-footer-brand">
+      <div class="lv-brand" style="pointer-events: none;">
+        <span class="lv-brand-emblem">LV</span>
+        <span class="lv-brand-text">
+          <strong>LitVerse</strong>
+          <small>One World. Millions of Stories.</small>
+        </span>
+      </div>
+      <p class="meta" style="margin-top: 12px; max-width: 340px;">An international multilingual digital reading library connecting textbooks, world literature, manga, and independent creators.</p>
+    </div>
+
+    {% if not session.get('is_admin') %}
+      <div class="site-footer-col">
+        <h4>Explore</h4>
+        <nav aria-label="Explore links">
+          <a href="{{ url_for('discover_page') }}">Discover Catalog</a>
+          <a href="{{ url_for('categories_page') }}">Genres &amp; Categories</a>
+          <a href="{{ url_for('languages_page') }}">World Languages</a>
+          <a href="{{ url_for('manga_hub_page') }}">Manga &amp; Graphic Novels</a>
+        </nav>
+      </div>
+
+      <div class="site-footer-col">
+        <h4>Community &amp; Publishing</h4>
+        <nav aria-label="Community links">
+          <a href="{{ url_for('authors_page') }}">Authors &amp; Creators</a>
+          <a href="{{ url_for('community_page') }}">Reader Community</a>
+          {% if session.get('user_id') %}
+            <a href="{{ url_for('creator_hub_page') }}">Creator Publishing Hub</a>
+            <a href="{{ url_for('my_library_page') }}">My Bookshelf</a>
+          {% endif %}
+        </nav>
+      </div>
+    {% endif %}
+
+    <div class="site-footer-col">
+      <h4>Governance &amp; Legal</h4>
+      <nav aria-label="Legal and compliance links">
+        <a href="{{ url_for('privacy_page') }}">Privacy Policy</a>
+        <a href="{{ url_for('terms_page') }}">Terms of Service</a>
+        <a href="{{ url_for('copyright_page') }}">Copyright / DMCA</a>
+        <a href="{{ url_for('sitemap_xml') }}">Sitemap</a>
+      </nav>
+    </div>
+  </div>
+  <div class="site-footer-bottom">
+    <p>&copy; {{ current_year }} <strong>LitVerse</strong>. Curated for global readers.</p>
   </div>
 </footer>

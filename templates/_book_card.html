@@ -6,26 +6,30 @@
          data-author="{{ book.get('author') or '' }}"
          data-rating="{{ book.get('avg_rating') or 0 }}"
          data-downloads="{{ book.get('download_count') or 0 }}">
-  <a href="{{ url_for('book_details', book_id=book['id']) }}" class="lv-card-cover-link">
-    <div class="book-cover-frame lv-card-cover">
-      {% if book.get('has_cover') %}
-        <img src="{{ url_for('book_cover', book_id=book['id']) }}" alt="{{ book['title'] }} cover" class="book-cover-img" loading="lazy" />
-      {% else %}
-        <div class="book-cover-art cover-theme-{{ (book['id'] or 0) % 5 }}">
-          <span class="cover-spine"></span>
-          <span class="cover-edition">{{ book.get('book_type') or book.get('category_name') or 'LitVerse' }}</span>
-          <strong class="cover-title">{{ book['title'] }}</strong>
-          <span class="cover-author">{{ book.get('author') or 'Unknown Author' }}</span>
-        </div>
-      {% endif %}
-      <span class="lv-lang-chip">{{ book.get('language') or 'English' }}</span>
-      {% if book.get('is_editors_pick') %}
-        <span class="lv-pick-chip">Editor's Pick</span>
-      {% elif book.get('is_award_winner') %}
-        <span class="lv-pick-chip award">Award Winner</span>
-      {% endif %}
-    </div>
-  </a>
+  <div class="lv-card-cover-wrap">
+    <a href="{{ url_for('book_details', book_id=book['id']) }}" class="lv-card-cover-link">
+      <div class="book-cover-frame lv-card-cover">
+        {% if book.get('has_cover') %}
+          <img src="{{ url_for('book_cover', book_id=book['id']) }}" alt="{{ book['title'] }} cover" class="book-cover-img" loading="lazy" />
+        {% else %}
+          <div class="book-cover-art cover-theme-{{ (book['id'] or 0) % 5 }}">
+            <span class="cover-spine"></span>
+            <span class="cover-edition">{{ book.get('book_type') or book.get('category_name') or 'LitVerse' }}</span>
+            <strong class="cover-title">{{ book['title'] }}</strong>
+            <span class="cover-author">{{ book.get('author') or 'Unknown Author' }}</span>
+          </div>
+        {% endif %}
+        <div class="lv-cover-scrim" aria-hidden="true"></div>
+        <span class="lv-lang-chip">{{ book.get('language') or 'English' }}</span>
+        {% if book.get('is_editors_pick') %}
+          <span class="lv-pick-chip">Editor's Pick</span>
+        {% elif book.get('is_award_winner') %}
+          <span class="lv-pick-chip award">Award Winner</span>
+        {% endif %}
+      </div>
+    </a>
+    <button type="button" class="bookmark-btn lv-cover-fav" data-book-id="{{ book['id'] }}" aria-label="Favorite book" title="Save to Favorites">♡</button>
+  </div>
 
   <div class="lv-card-body">
     <div class="lv-card-meta-top">
@@ -44,11 +48,11 @@
 
     <div class="lv-card-actions">
       {% if book.get('is_readable', True) %}
-        <a href="{{ url_for('read_book', book_id=book['id']) }}" class="primary-button small">Read</a>
+        <a href="{{ url_for('read_book', book_id=book['id']) }}" class="lv-card-cta primary">{{ ui['read_now'] }}</a>
       {% else %}
-        <a href="{{ url_for('book_details', book_id=book['id']) }}" class="primary-button small">Details</a>
+        <a href="{{ url_for('book_details', book_id=book['id']) }}" class="lv-card-cta primary">Details</a>
       {% endif %}
-      <button type="button" class="bookmark-btn" data-book-id="{{ book['id'] }}" aria-label="Favorite book" title="Save to Favorites">♡</button>
+      <a href="{{ url_for('book_details', book_id=book['id']) }}" class="lv-card-cta ghost" aria-label="Edition details">Edition →</a>
     </div>
   </div>
 </article>

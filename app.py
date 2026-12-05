@@ -1119,6 +1119,27 @@ def home():
         "total_downloads": sum(b.get("download_count", 0) for b in all_books),
         "total_reviews": sum(b.get("review_count", 0) for b in all_books),
     }
+    language_counts = {}
+    category_counts = {}
+    for b in all_books:
+        lng = (b.get("language") or "English").strip().lower()
+        language_counts[lng] = language_counts.get(lng, 0) + 1
+        cid = b.get("category_id")
+        if cid:
+            category_counts[cid] = category_counts.get(cid, 0) + 1
+    featured_hero_books = sorted(
+        all_books,
+        key=lambda b: (
+            1 if b.get("is_editors_pick") else 0,
+            1 if b.get("is_award_winner") else 0,
+            1 if b.get("has_cover") else 0,
+            float(b.get("avg_rating") or 0),
+            int(b.get("download_count") or 0),
+            int(b.get("id") or 0),
+        ),
+        reverse=True,
+    )[:3]
+    shelf_map = {s["key"]: s for s in homepage_shelves}
 
     return render_template(
         "index.html",
@@ -1127,7 +1148,9 @@ def home():
         owner_logged=bool(user and user.get("is_admin")),
         books=books,
         all_books=all_books,
+        featured_hero_books=featured_hero_books,
         homepage_shelves=homepage_shelves,
+        shelf_map=shelf_map,
         high_rated_books=high_rated_books,
         user_downloads=user_downloads,
         authors_directory=authors_directory,
@@ -1135,10 +1158,12 @@ def home():
         downloaded_book_ids=downloaded_book_ids,
         student_entry=student_entry,
         categories=categories,
+        category_counts=category_counts,
         subcategories=subcategories,
         selected_category_id=selected_category_id,
         selected_language=selected_language,
         available_languages=available_languages,
+        language_counts=language_counts,
         page=page,
         total_pages=total_pages,
         search_term=search_term,

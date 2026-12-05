@@ -15,16 +15,13 @@
           <a href="{{ url_for('recent_activity_page') }}" class="lv-nav-item {% if request.endpoint == 'recent_activity_page' %}active{% endif %}">Activity Feed</a>
           <a href="{{ url_for('settings_page') }}" class="lv-nav-item {% if request.endpoint == 'settings_page' %}active{% endif %}">Settings</a>
         {% else %}
+          <a href="{{ url_for('home') }}" class="lv-nav-item {% if request.endpoint == 'home' and request.args.get('section', '') not in ('auth', 'requests', 'entry') %}active{% endif %}">{{ ui['nav_home'] }}</a>
           <a href="{{ url_for('discover_page') }}" class="lv-nav-item {% if request.endpoint == 'discover_page' %}active{% endif %}">{{ ui['nav_discover'] }}</a>
-          <a href="{{ url_for('categories_page') }}" class="lv-nav-item {% if request.endpoint == 'categories_page' %}active{% endif %}">{{ ui['nav_categories'] }}</a>
-          <a href="{{ url_for('languages_page') }}" class="lv-nav-item {% if request.endpoint == 'languages_page' %}active{% endif %}">{{ ui['nav_languages'] }}</a>
+          <a href="{{ url_for('categories_page') }}" class="lv-nav-item {% if request.endpoint in ('categories_page', 'category_detail_page') %}active{% endif %}">{{ ui['nav_categories'] }}</a>
+          <a href="{{ url_for('languages_page') }}" class="lv-nav-item {% if request.endpoint in ('languages_page', 'language_detail_page') %}active{% endif %}">{{ ui['nav_languages'] }}</a>
           <a href="{{ url_for('manga_hub_page') }}" class="lv-nav-item {% if request.endpoint == 'manga_hub_page' %}active{% endif %}">{{ ui['nav_manga'] }}</a>
-          <a href="{{ url_for('authors_page') }}" class="lv-nav-item {% if request.endpoint in ('authors_page', 'creator_profile_page') %}active{% endif %}">{{ ui['nav_authors'] }}</a>
-          <a href="{{ url_for('community_page') }}" class="lv-nav-item {% if request.endpoint == 'community_page' %}active{% endif %}">{{ ui['nav_community'] }}</a>
-          {% if session.get('user_id') %}
-            <a href="{{ url_for('my_library_page') }}" class="lv-nav-item {% if request.endpoint == 'my_library_page' %}active{% endif %}">{{ ui['nav_library'] }}</a>
-            <a href="{{ url_for('creator_hub_page') }}" class="lv-nav-item {% if request.endpoint == 'creator_hub_page' %}active{% endif %}">{{ ui['nav_creator_hub'] }}</a>
-          {% endif %}
+          <a href="{{ url_for('authors_page') }}" class="lv-nav-item {% if request.endpoint in ('authors_page', 'creator_profile_page', 'creator_hub_page') %}active{% endif %}">{{ ui['nav_creators'] }}</a>
+          <a href="{{ url_for('my_library_page') if session.get('user_id') else url_for('home', section='auth') }}" class="lv-nav-item {% if request.endpoint in ('my_library_page', 'my_downloads_page') %}active{% endif %}">{{ ui['nav_bookshelf'] }}</a>
         {% endif %}
       </nav>
     </div>
