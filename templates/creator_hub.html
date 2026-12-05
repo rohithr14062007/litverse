@@ -70,18 +70,18 @@
                   </label>
                   <label>
                     <span>Category *</span>
-                    <select name="category_id">
+                    <select name="category_id" id="creator-book-category">
                       {% for cat in categories %}
-                        <option value="{{ cat['id'] }}">{{ cat['name'] }}</option>
+                        <option value="{{ cat['id'] }}" data-cat-name="{{ cat['name']|lower }}">{{ cat['name'] }}</option>
                       {% endfor %}
                     </select>
                   </label>
                   <label>
                     <span>Subcategory</span>
-                    <select name="subcategory_id">
+                    <select name="subcategory_id" id="creator-book-subcategory" data-subcategory-for="creator-book-category">
                       <option value="">Optional subcategory</option>
                       {% for sub in subcategories %}
-                        <option value="{{ sub['id'] }}">{{ sub['name'] }}</option>
+                        <option value="{{ sub['id'] }}" data-cat-name="{{ (sub.get('category_name') or '')|lower }}">{{ sub['name'] }}</option>
                       {% endfor %}
                     </select>
                   </label>

@@ -9,7 +9,9 @@
         </span>
       </a>
 
-      <nav class="lv-nav-links" aria-label="Primary navigation">
+      <button type="button" class="ghost-button small lv-nav-toggle" id="lv-nav-toggle" aria-expanded="false" aria-controls="lv-nav-links" aria-label="Toggle navigation menu">☰</button>
+
+      <nav id="lv-nav-links" class="lv-nav-links" aria-label="Primary navigation">
         {% if session.get('is_admin') %}
           <a href="{{ url_for('admin_dashboard') }}" class="lv-nav-item lv-nav-admin {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">Dashboard</a>
           <a href="{{ url_for('recent_activity_page') }}" class="lv-nav-item {% if request.endpoint == 'recent_activity_page' %}active{% endif %}">Activity Feed</a>

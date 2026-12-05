@@ -13,7 +13,10 @@
           <h1>Explore the Global Catalog</h1>
           <p class="meta">Search across titles, original scripts, ISBNs, authors, publishers, series, and languages.</p>
         </div>
-        <span class="section-badge">{{ total_results }} {{ 'result' if total_results == 1 else 'results' }}</span>
+        <div class="button-row">
+          <a href="{{ url_for('community_page') }}" class="ghost-button small">💬 Community</a>
+          <span class="section-badge">{{ total_results }} {{ 'result' if total_results == 1 else 'results' }}</span>
+        </div>
       </section>
 
       <section class="panel active">
@@ -23,10 +26,10 @@
           <form method="get" action="{{ url_for('discover_page') }}" class="lv-discover-form">
             <div class="lv-discover-bar">
               <input type="search" name="q" value="{{ filters['q'] }}" placeholder="Search title, author, ISBN, or topic..." aria-label="Search catalog" />
-              <select name="category" aria-label="Category" onchange="this.form.submit()">
+              <select name="category" id="discover-filter-category" aria-label="Category" onchange="this.form.submit()">
                 <option value="">All Categories</option>
                 {% for cat in categories %}
-                  <option value="{{ cat['name'] }}" {% if filters['category']|lower == cat['name']|lower %}selected{% endif %}>{{ cat['name'] }}</option>
+                  <option value="{{ cat['name'] }}" data-cat-name="{{ cat['name']|lower }}" {% if filters['category']|lower == cat['name']|lower %}selected{% endif %}>{{ cat['name'] }}</option>
                 {% endfor %}
               </select>
               <select name="language" aria-label="Book language" onchange="this.form.submit()">
@@ -51,10 +54,10 @@
             <details class="lv-more-filters" {% if has_more_filters %}open{% endif %}>
               <summary>More Filters (Subcategory, Format, Author, Year, Rating)</summary>
               <div class="lv-advanced-filter-grid">
-                <select name="subcategory" aria-label="Subcategory">
+                <select name="subcategory" id="discover-filter-subcategory" data-subcategory-for="discover-filter-category" aria-label="Subcategory">
                   <option value="">All Subcategories</option>
                   {% for sub in subcategories %}
-                    <option value="{{ sub['name'] }}" {% if filters['subcategory']|lower == sub['name']|lower %}selected{% endif %}>{{ sub['name'] }}</option>
+                    <option value="{{ sub['name'] }}" data-cat-name="{{ (sub.get('category_name') or '')|lower }}" {% if filters['subcategory']|lower == sub['name']|lower %}selected{% endif %}>{{ sub['name'] }}</option>
                   {% endfor %}
                 </select>
                 <select name="type" aria-label="Book type">

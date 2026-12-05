@@ -18,8 +18,9 @@
       {% endwith %}
 
       {% if needs_schema_migration %}
-        <div class="flash info" style="margin-bottom: 14px;">
-          Database migration notice: Extended LitVerse tables (subcategories, languages, creators, shelves, reports) are currently using local fallback. Run the updated <code>supabase_setup.sql</code> in Supabase SQL Editor for full cloud persistence.
+        <div class="flash info" id="admin-migration-notice" style="margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+          <span>Database migration notice: Extended LitVerse tables (subcategories, languages, creators, shelves, reports) are currently using local fallback. Run the updated <code>supabase_setup.sql</code> in Supabase SQL Editor for full cloud persistence.</span>
+          <button type="button" class="ghost-button small" onclick="dismissAdminMigrationNotice()" aria-label="Dismiss notice">✕</button>
         </div>
       {% endif %}
 
@@ -190,18 +191,18 @@
               <div class="details-grid">
                 <label>
                   <span>Category *</span>
-                  <select name="category_id">
+                  <select name="category_id" id="admin-upload-category">
                     {% for category in categories %}
-                      <option value="{{ category['id'] }}">{{ category['name'] }}</option>
+                      <option value="{{ category['id'] }}" data-cat-name="{{ category['name']|lower }}">{{ category['name'] }}</option>
                     {% endfor %}
                   </select>
                 </label>
                 <label>
                   <span>Subcategory</span>
-                  <select name="subcategory_id">
+                  <select name="subcategory_id" id="admin-upload-subcategory" data-subcategory-for="admin-upload-category">
                     <option value="">Optional subcategory</option>
                     {% for sub in subcategories %}
-                      <option value="{{ sub['id'] }}">{{ sub['name'] }}</option>
+                      <option value="{{ sub['id'] }}" data-cat-name="{{ (sub.get('category_name') or '')|lower }}">{{ sub['name'] }}</option>
                     {% endfor %}
                   </select>
                 </label>
@@ -666,8 +667,8 @@
             <label><span>Tags</span><input type="text" id="edit-book-tags" name="tags" /></label>
             <label><span>About Author</span><textarea id="edit-book-about-author" name="about_author" rows="2"></textarea></label>
             <div class="details-grid">
-              <label><span>Category</span><select id="edit-book-category" name="category_id">{% for category in categories %}<option value="{{ category['id'] }}">{{ category['name'] }}</option>{% endfor %}</select></label>
-              <label><span>Subcategory</span><select id="edit-book-subcategory" name="subcategory_id"><option value="">None</option>{% for sub in subcategories %}<option value="{{ sub['id'] }}">{{ sub['name'] }}</option>{% endfor %}</select></label>
+              <label><span>Category</span><select id="edit-book-category" name="category_id">{% for category in categories %}<option value="{{ category['id'] }}" data-cat-name="{{ category['name']|lower }}">{{ category['name'] }}</option>{% endfor %}</select></label>
+              <label><span>Subcategory</span><select id="edit-book-subcategory" name="subcategory_id" data-subcategory-for="edit-book-category"><option value="">None</option>{% for sub in subcategories %}<option value="{{ sub['id'] }}" data-cat-name="{{ (sub.get('category_name') or '')|lower }}">{{ sub['name'] }}</option>{% endfor %}</select></label>
             </div>
             <label><span>Description</span><textarea id="edit-book-description" name="description" rows="4"></textarea></label>
             <div style="display: flex; gap: 18px; flex-wrap: wrap;">

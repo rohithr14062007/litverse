@@ -13,9 +13,12 @@
           <h1>Authors &amp; Independent Creators</h1>
           <p class="meta">Follow published authors, independent writers, and visual artists from around the world.</p>
         </div>
-        {% if session.get('user_id') %}
-          <a href="{{ url_for('creator_hub_page') }}" class="primary-button small">✨ Open Creator Hub</a>
-        {% endif %}
+        <div class="button-row">
+          <a href="{{ url_for('community_page') }}" class="ghost-button small">💬 Reader Community</a>
+          {% if session.get('user_id') %}
+            <a href="{{ url_for('creator_hub_page') }}" class="primary-button small">✨ Open Creator Hub</a>
+          {% endif %}
+        </div>
       </section>
 
       {% if creators %}

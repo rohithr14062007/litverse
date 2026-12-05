@@ -326,9 +326,13 @@ function populateEditModal(btn) {
   document.getElementById('edit-book-author').value = btn.dataset.author || '';
   const aboutEl = document.getElementById('edit-book-about-author');
   if (aboutEl) aboutEl.value = btn.dataset.aboutAuthor || '';
-  document.getElementById('edit-book-category').value = btn.dataset.categoryId || '';
+  const catEl = document.getElementById('edit-book-category');
   const subEl = document.getElementById('edit-book-subcategory');
-  if (subEl) subEl.value = btn.dataset.subcategoryId || '';
+  if (catEl) catEl.value = btn.dataset.categoryId || '';
+  if (subEl) {
+    filterSubcategorySelect(subEl);
+    subEl.value = btn.dataset.subcategoryId || '';
+  }
   const typeEl = document.getElementById('edit-book-type');
   if (typeEl) typeEl.value = btn.dataset.bookType || 'Book';
   const pubEl = document.getElementById('edit-book-publisher');
@@ -404,12 +408,68 @@ async function autofillFromIsbn() {
   }
 }
 
+function filterSubcategorySelect(subSelect) {
+  if (!subSelect) return;
+  const catId = subSelect.dataset.subcategoryFor;
+  const catSelect = catId ? document.getElementById(catId) : null;
+  if (!catSelect) return;
+  const selectedOpt = catSelect.options[catSelect.selectedIndex];
+  const catName = selectedOpt ? (selectedOpt.dataset.catName || '').trim().toLowerCase() : '';
+
+  Array.from(subSelect.options).forEach((opt) => {
+    if (!opt.value) {
+      opt.hidden = false;
+      opt.disabled = false;
+      return;
+    }
+    const optCat = (opt.dataset.catName || '').trim().toLowerCase();
+    const visible = !catName || !optCat || optCat === catName;
+    opt.hidden = !visible;
+    opt.disabled = !visible;
+  });
+
+  const currOpt = subSelect.options[subSelect.selectedIndex];
+  if (currOpt && currOpt.value && currOpt.disabled) {
+    subSelect.value = '';
+  }
+}
+
+function dismissAdminMigrationNotice() {
+  const el = document.getElementById('admin-migration-notice');
+  if (el) el.style.display = 'none';
+  try {
+    localStorage.setItem('litverse_hide_migration_notice', '1');
+  } catch (e) {}
+}
+
 function closeEditModal() {
   const modal = document.getElementById('edit-book-modal');
   if (modal) modal.classList.add('hidden');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (localStorage.getItem('litverse_hide_migration_notice') === '1') {
+    const noticeEl = document.getElementById('admin-migration-notice');
+    if (noticeEl) noticeEl.style.display = 'none';
+  }
+
+  document.querySelectorAll('select[data-subcategory-for]').forEach((subSel) => {
+    const catSel = document.getElementById(subSel.dataset.subcategoryFor);
+    filterSubcategorySelect(subSel);
+    if (catSel) {
+      catSel.addEventListener('change', () => filterSubcategorySelect(subSel));
+    }
+  });
+
+  const navToggle = document.getElementById('lv-nav-toggle');
+  const navLinks = document.getElementById('lv-nav-links');
+  if (navToggle && navLinks) {
+    navToggle.addEventListener('click', () => {
+      const open = navLinks.classList.toggle('is-open');
+      navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      navToggle.textContent = open ? '✕' : '☰';
+    });
+  }
   const isMainPage = document.getElementById('landing') || document.getElementById('books') || document.getElementById('auth');
   if (isMainPage) {
     const defaultSection = document.body.dataset.defaultSection || (document.body.classList.contains('logged-in') ? 'books' : 'landing');
