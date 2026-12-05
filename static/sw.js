@@ -1,7 +1,7 @@
-const CACHE_NAME = 'litverse-v14';
+const CACHE_NAME = 'litverse-v15';
 const ASSETS_TO_CACHE = [
-  '/static/style.css?v=25',
-  '/static/script.js?v=25',
+  '/static/style.css?v=26',
+  '/static/script.js?v=26',
   '/static/manifest.json',
   '/static/icon-192.png',
   '/static/icon-512.png'

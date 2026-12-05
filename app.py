@@ -2831,10 +2831,13 @@ def categories_page(slug=None):
     user, login_redirect = _require_reader_login("Please log in to browse categories.")
     if login_redirect:
         return login_redirect
-    categories = get_categories()
+    if slug and slug.lower() in {"manga", "manga-and-comics", "comics"}:
+        return redirect(url_for("manga_hub_page"))
+    all_categories = get_categories()
+    categories = [c for c in all_categories if "manga" not in (c.get("name") or "").lower()]
     subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
     sub_by_cat_name = _build_subcategories_by_category_name(categories, subcategories)
-    all_books = get_books()
+    all_books = [b for b in get_books() if not _is_manga_book(b)]
     cat_counts = {}
     for b in all_books:
         cid = b.get("category_id")
@@ -2914,19 +2917,60 @@ def languages_page(lang_ref=None):
     )
 
 
+def _is_manga_book(book):
+    hay = f"{book.get('category_name','')} {book.get('subcategory_name','')} {book.get('book_type','')} {book.get('tags','')}".lower()
+    return any(k in hay for k in ("manga", "manhwa", "manhua", "webtoon", "comic", "graphic novel"))
+
+
+def _manga_tab_key(label):
+    low = (label or "").strip().lower()
+    for token in ("japanese manga", "korean manhwa", "chinese manhua", "webtoon", "graphic novel", "superhero comic", "original comic"):
+        if token in low:
+            if "manga" in low and "japanese" in low:
+                return "manga"
+            if "manhwa" in low:
+                return "manhwa"
+            if "manhua" in low:
+                return "manhua"
+            if "webtoon" in low:
+                return "webtoon"
+            if "graphic" in low:
+                return "graphic"
+            if "superhero" in low:
+                return "superhero"
+            if "original" in low:
+                return "original comic"
+    return low
+
+
 @app.route("/manga")
 def manga_hub_page():
     user, login_redirect = _require_reader_login("Please log in to access Manga & Graphic Novels.")
     if login_redirect:
         return login_redirect
     type_filter = (request.args.get("type") or "").strip().lower()
-    all_books = get_books()
-    manga_books = []
-    for b in all_books:
-        hay = f"{b.get('category_name','')} {b.get('subcategory_name','')} {b.get('book_type','')} {b.get('tags','')}".lower()
-        is_manga = any(k in hay for k in ("manga", "manhwa", "manhua", "webtoon", "comic", "graphic novel"))
-        if not is_manga:
+    categories = get_categories()
+    subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+    sub_by_cat_name = _build_subcategories_by_category_name(categories, subcategories)
+    manga_sub_names = sub_by_cat_name.get("manga and comics", [])
+
+    all_manga = [b for b in get_books() if _is_manga_book(b)]
+    manga_tabs = [{"key": "", "label": "All", "count": len(all_manga)}]
+    seen_keys = {""}
+    for sub_name in manga_sub_names:
+        key = _manga_tab_key(sub_name)
+        if key in seen_keys:
             continue
+        seen_keys.add(key)
+        cnt = sum(
+            1 for b in all_manga
+            if key in f"{b.get('category_name','')} {b.get('subcategory_name','')} {b.get('book_type','')} {b.get('tags','')}".lower()
+        )
+        manga_tabs.append({"key": key, "label": sub_name, "count": cnt})
+
+    manga_books = []
+    for b in all_manga:
+        hay = f"{b.get('category_name','')} {b.get('subcategory_name','')} {b.get('book_type','')} {b.get('tags','')}".lower()
         if type_filter and type_filter not in hay:
             continue
         manga_books.append(b)
@@ -2935,6 +2979,7 @@ def manga_hub_page():
         current_user=user,
         logged_in=bool(user),
         books=manga_books,
+        manga_tabs=manga_tabs,
         type_filter=type_filter,
         user_states=get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}},
     )

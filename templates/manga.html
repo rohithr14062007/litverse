@@ -13,15 +13,18 @@
           <h1>Manga, Manhwa, Webtoons &amp; Comics</h1>
           <p class="meta">Read with vertical webtoon scrolling, page-by-page navigation, or authentic right-to-left Japanese manga mode.</p>
         </div>
-        <div class="category-pills">
-          <a href="{{ url_for('manga_hub_page') }}" class="cat-pill {% if not type_filter %}active{% endif %}">All</a>
-          <a href="{{ url_for('manga_hub_page', type='manga') }}" class="cat-pill {% if type_filter == 'manga' %}active{% endif %}">Japanese Manga</a>
-          <a href="{{ url_for('manga_hub_page', type='manhwa') }}" class="cat-pill {% if type_filter == 'manhwa' %}active{% endif %}">Korean Manhwa</a>
-          <a href="{{ url_for('manga_hub_page', type='manhua') }}" class="cat-pill {% if type_filter == 'manhua' %}active{% endif %}">Chinese Manhua</a>
-          <a href="{{ url_for('manga_hub_page', type='webtoon') }}" class="cat-pill {% if type_filter == 'webtoon' %}active{% endif %}">Webtoons</a>
-          <a href="{{ url_for('manga_hub_page', type='graphic') }}" class="cat-pill {% if type_filter == 'graphic' %}active{% endif %}">Graphic Novels</a>
-        </div>
+        <span class="section-badge">{{ books|length }} {{ 'title' if books|length == 1 else 'titles' }}</span>
       </section>
+
+      <nav class="lv-manga-tabs-box" aria-label="Manga and Comics sections">
+        {% for tab in manga_tabs %}
+          <a href="{{ url_for('manga_hub_page', type=tab['key']) if tab['key'] else url_for('manga_hub_page') }}"
+             class="lv-manga-tab {% if type_filter == tab['key'] %}active{% endif %}">
+            <span>{{ tab['label'] }}</span>
+            <small>{{ tab['count'] }}</small>
+          </a>
+        {% endfor %}
+      </nav>
 
       <section class="panel active">
         <div class="panel-inner">
