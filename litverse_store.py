@@ -265,6 +265,7 @@ def seed_taxonomy_and_languages(supabase, local_db_path):
                     except Exception:
                         pass
             try:
+                supabase.table("languages").delete().eq("code", "ar").execute()
                 existing_langs = supabase.table("languages").select("code").execute().data or []
                 existing_codes = {l["code"].lower() for l in existing_langs if l.get("code")}
                 for idx, lang in enumerate(DEFAULT_LANGUAGES, start=1):
@@ -286,6 +287,7 @@ def seed_taxonomy_and_languages(supabase, local_db_path):
     conn = get_local_conn(local_db_path)
     try:
         with conn:
+            conn.execute("DELETE FROM languages WHERE LOWER(code) = 'ar' OR LOWER(name) = 'arabic'")
             for idx, lang in enumerate(DEFAULT_LANGUAGES, start=1):
                 conn.execute(
                     "INSERT OR IGNORE INTO languages (code, name, native_name, is_rtl, is_active, sort_order) VALUES (?, ?, ?, ?, 1, ?)",

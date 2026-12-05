@@ -15,7 +15,6 @@ DEFAULT_LANGUAGES = [
     {"code": "ja", "name": "Japanese", "native_name": "日本語", "is_rtl": False},
     {"code": "ko", "name": "Korean", "native_name": "한국어", "is_rtl": False},
     {"code": "zh", "name": "Chinese", "native_name": "中文", "is_rtl": False},
-    {"code": "ar", "name": "Arabic", "native_name": "العربية", "is_rtl": True},
     {"code": "fr", "name": "French", "native_name": "Français", "is_rtl": False},
     {"code": "es", "name": "Spanish", "native_name": "Español", "is_rtl": False},
     {"code": "de", "name": "German", "native_name": "Deutsch", "is_rtl": False},
@@ -142,7 +141,6 @@ UI_LANGUAGES = [
     {"code": "ja", "label": "日本語 (Japanese)"},
     {"code": "es", "label": "Español (Spanish)"},
     {"code": "fr", "label": "Français (French)"},
-    {"code": "ar", "label": "العربية (Arabic)"},
 ]
 
 UI_TRANSLATIONS = {

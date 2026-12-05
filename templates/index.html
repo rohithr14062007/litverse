@@ -237,8 +237,8 @@
             </a>
             <a href="{{ url_for('languages_page') if logged_in else url_for('home', section='auth') }}" class="feature-card" style="text-decoration: none; color: inherit;" {% if not logged_in %}onclick="return requireLoginPrompt(event, 'Please sign in to browse world language collections.')"{% endif %}>
               <div class="feature-icon">🌐</div>
-              <h3>15+ World Languages</h3>
-              <p>Read Tamil, Hindi, Japanese, Korean, Arabic, French, English, and more in authentic native typography.</p>
+              <h3>World Languages</h3>
+              <p>Read Tamil, Hindi, Japanese, Korean, French, Spanish, English, and more in authentic native typography.</p>
             </a>
             <button type="button" class="feature-card" style="text-align: left; cursor: pointer; font: inherit; color: inherit;" onclick="{% if logged_in %}showSection('entry'){% else %}requireLoginPrompt(event, 'Please sign in to view your Digital Visitor Pass.'){% endif %}">
               <div class="feature-icon">🪪</div>

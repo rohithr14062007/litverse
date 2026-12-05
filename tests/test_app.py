@@ -323,7 +323,11 @@ class LitVerseAppTests(unittest.TestCase):
         self.assertEqual(disc_resp.status_code, 200)
         self.assertNotIn(b">Home<", disc_resp.data)
         self.assertIn(b"Ponniyin Selvan", self.client.get("/languages/Tamil").data)
-        self.assertIn(b"Arabic", self.client.get("/languages").data)
+        langs_html = self.client.get("/languages").data
+        self.assertIn(b"Japanese", langs_html)
+        self.assertNotIn(b"/languages/Arabic", langs_html)
+        self.assertNotIn(b"<strong>Arabic</strong>", langs_html)
+        self.assertNotIn(b">AR<", langs_html)
         self.assertIn(b"Introduction to Algorithms", self.client.get("/categories/academic").data)
         cats_resp = self.client.get("/categories")
         self.assertNotIn(b"Manga and Comics", cats_resp.data)
