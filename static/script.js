@@ -1339,6 +1339,155 @@ async function deleteReaderNote(noteId) {
   }
 }
 
+async function requestOtpPayload(payload) {
+  const res = await fetch('/api/otp/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Could not send OTP.');
+  }
+  return data;
+}
+
+function renderOtpPreview(previewEl, items) {
+  if (!previewEl) return;
+  previewEl.innerHTML = '';
+  const hasPreview = items.some((it) => it && it.preview_code);
+  const title = document.createElement('strong');
+  title.textContent = hasPreview
+    ? 'OTP Sent! (Preview active until live Email/SMS keys are configured)'
+    : 'Verification OTP sent to your Email/Phone!';
+  previewEl.appendChild(title);
+  const codesWrap = document.createElement('div');
+  codesWrap.className = 'lv-otp-preview-codes';
+  items.forEach((it) => {
+    if (!it) return;
+    const span = document.createElement('span');
+    const label = it.channel === 'phone' ? 'Phone' : 'Email';
+    if (it.preview_code) {
+      span.append(`${label} (${it.masked}): `);
+      const code = document.createElement('code');
+      code.textContent = it.preview_code;
+      span.appendChild(code);
+    } else {
+      span.textContent = `${label} (${it.masked}): Sent via ${it.provider}`;
+    }
+    codesWrap.appendChild(span);
+  });
+  previewEl.appendChild(codesWrap);
+  previewEl.classList.remove('hidden');
+}
+
+async function sendSignupOtps() {
+  const email = document.getElementById('signup-email-input')?.value?.trim() || '';
+  const phone = document.getElementById('signup-phone-input')?.value?.trim() || '';
+  const previewEl = document.getElementById('signup-otp-preview');
+  try {
+    const data = await requestOtpPayload({ purpose: 'signup', email, phone });
+    renderOtpPreview(previewEl, [data.email, data.phone]);
+    showToast('Email & Phone OTPs generated!');
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function sendLoginInlineOtps() {
+  const username = document.getElementById('login-identifier-input')?.value?.trim() || '';
+  const password = document.getElementById('login-password-input')?.value || '';
+  const previewEl = document.getElementById('login-otp-preview');
+  const fieldsEl = document.getElementById('login-otp-fields');
+  try {
+    const data = await requestOtpPayload({ purpose: 'login', username, password });
+    renderOtpPreview(previewEl, [data.email, data.phone]);
+    if (fieldsEl) fieldsEl.classList.remove('hidden');
+    showToast('Email & Phone OTPs sent for login!');
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function resendPendingLoginOtps() {
+  const phone = document.getElementById('login-verify-phone')?.value?.trim() || '';
+  const previewEl = document.getElementById('login-verify-preview');
+  try {
+    const data = await requestOtpPayload({ purpose: 'login', phone });
+    renderOtpPreview(previewEl, [data.email, data.phone]);
+    showToast('Fresh Email & Phone OTPs sent!');
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function _toggleChannelButtons(containerSelector, channel) {
+  document.querySelectorAll(`${containerSelector} .lv-otp-channel-btn`).forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.channel === channel);
+  });
+}
+
+function setForgotOtpChannel(channel) {
+  const inputEl = document.getElementById('forgot-otp-channel');
+  const labelEl = document.getElementById('forgot-contact-label');
+  const contactEl = document.getElementById('forgot-contact-input');
+  if (inputEl) inputEl.value = channel;
+  _toggleChannelButtons('#forgot-otp-form', channel);
+  if (labelEl) {
+    labelEl.textContent = channel === 'phone' ? 'Registered Phone Number *' : 'Registered Email Address *';
+  }
+  if (contactEl) {
+    contactEl.placeholder = channel === 'phone' ? 'Enter registered phone (+91 ...)' : 'Enter registered email address';
+  }
+}
+
+async function sendForgotOtp() {
+  const channel = document.getElementById('forgot-otp-channel')?.value || 'email';
+  const contact = document.getElementById('forgot-contact-input')?.value?.trim() || '';
+  const previewEl = document.getElementById('forgot-otp-preview');
+  try {
+    const data = await requestOtpPayload({ purpose: 'forgot', channel, contact });
+    renderOtpPreview(previewEl, [data.otp]);
+    showToast(`Reset OTP sent via ${channel}!`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function setSettingsOtpChannel(channel) {
+  const inputEl = document.getElementById('settings-otp-channel');
+  const phoneWrap = document.getElementById('settings-phone-override-wrap');
+  if (inputEl) inputEl.value = channel;
+  _toggleChannelButtons('#settings-password-form', channel);
+  if (phoneWrap) phoneWrap.classList.toggle('hidden', channel !== 'phone');
+}
+
+async function sendSettingsOtp() {
+  const channel = document.getElementById('settings-otp-channel')?.value || 'email';
+  const phone = document.getElementById('settings-otp-phone')?.value?.trim() || '';
+  const previewEl = document.getElementById('settings-otp-preview');
+  try {
+    const data = await requestOtpPayload({ purpose: 'settings_password', channel, phone });
+    renderOtpPreview(previewEl, [data.otp]);
+    showToast(`Verification OTP sent via ${channel}!`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function sendVisitorPassOtps() {
+  const email = document.getElementById('visitor-email-input')?.value?.trim() || '';
+  const phone = document.getElementById('visitor-phone-input')?.value?.trim() || '';
+  const previewEl = document.getElementById('visitor-otp-preview');
+  try {
+    const data = await requestOtpPayload({ purpose: 'visitor_pass', email, phone });
+    renderOtpPreview(previewEl, [data.email, data.phone]);
+    showToast('Visitor Pass Email & Phone OTPs generated!');
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' })

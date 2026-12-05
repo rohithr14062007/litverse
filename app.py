@@ -49,6 +49,7 @@ from litverse_store import (
     slugify_text,
 )
 import litverse_services as lv_svc
+import litverse_otp as lv_otp
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -779,6 +780,51 @@ def get_user_by_username(username, raise_on_error=False):
         return None
 
 
+def get_user_by_identifier(identifier, channel=None, raise_on_error=False):
+    """Look up a user by username, email, or normalized phone number."""
+    if not identifier or not supabase:
+        return None
+    clean = str(identifier).strip()
+    if channel != "phone":
+        user = get_user_by_username(clean, raise_on_error=raise_on_error)
+        if user:
+            return user
+    target_digits = lv_otp.phone_digits(clean)
+    if target_digits and len(target_digits) >= 7:
+        try:
+            rows = supabase.table("users").select("*").execute().data or []
+            for row in rows:
+                row_digits = lv_otp.phone_digits(row.get("phone") or "")
+                if row_digits and (row_digits == target_digits or row_digits.endswith(target_digits[-10:]) and len(target_digits) >= 10 and row_digits[-10:] == target_digits[-10:]):
+                    return row
+        except Exception as e:
+            print(f"Error looking up user by phone: {e}")
+            if raise_on_error:
+                raise
+    return None
+
+
+def _complete_user_login(user):
+    """Populate authenticated session state after password + dual-OTP verification."""
+    session.clear()
+    session["user_id"] = user["id"]
+    session["username"] = user["username"]
+    role = get_user_role(user)
+    session["role"] = role
+    session["logged_in"] = True
+    session["is_admin"] = bool(user.get("is_admin"))
+    session["email_verified"] = True
+    session["phone_verified"] = True
+    creator_prof = lv_svc.get_creator_by_user(supabase, LOCAL_DB_PATH, user["id"])
+    session["is_creator"] = bool(user.get("is_creator") or creator_prof)
+    if user.get("preferred_ui_lang"):
+        session["ui_lang"] = user["preferred_ui_lang"]
+    flash("Email & Phone verified. Login successful.", "success")
+    if user.get("is_admin"):
+        return redirect(url_for("admin_dashboard"))
+    return redirect(url_for("discover_page"))
+
+
 def get_user_role(user):
     if not user:
         return "student"
@@ -1382,6 +1428,181 @@ def forgot_password():
     return redirect(url_for("home", section="auth"))
 
 
+@app.route("/api/otp/send", methods=["POST"])
+def api_send_otp():
+    """Issue Email and/or Phone OTP challenges for signup, login, forgot password, settings, or visitor pass."""
+    if is_rate_limited(f"otp:{get_client_ip()}", limit=25, window_seconds=300):
+        return jsonify({"error": "Too many OTP requests. Please wait a few minutes and try again."}), 429
+
+    data = request.get_json(silent=True) or request.form.to_dict() or {}
+    purpose = str(data.get("purpose") or "").strip().lower()
+    if purpose not in lv_otp.VALID_OTP_PURPOSES:
+        return jsonify({"error": "Invalid verification purpose."}), 400
+
+    secret = app.config["SECRET_KEY"]
+
+    if purpose == "signup":
+        email = lv_otp.normalize_email(data.get("email"))
+        phone = lv_otp.normalize_phone(data.get("phone"))
+        if not lv_otp.is_valid_email(email):
+            return jsonify({"error": "Please enter a valid email address first."}), 400
+        if not phone:
+            return jsonify({"error": "Please enter a valid phone number (7-15 digits) first."}), 400
+        if supabase and get_user_by_username(email):
+            return jsonify({"error": "An account with this email already exists."}), 400
+        email_res = lv_otp.issue_otp_challenge(LOCAL_DB_PATH, secret, "signup", "email", email)
+        phone_res = lv_otp.issue_otp_challenge(LOCAL_DB_PATH, secret, "signup", "phone", phone)
+        session["_signup_otp_targets"] = {"email": email_res["target"], "phone": phone_res["target"]}
+        return jsonify({"ok": True, "email": email_res, "phone": phone_res})
+
+    if purpose == "visitor_pass":
+        if not session.get("logged_in") or session.get("is_admin"):
+            return jsonify({"error": "Please sign in as a visitor to verify your Digital Pass."}), 401
+        email = lv_otp.normalize_email(data.get("email"))
+        phone = lv_otp.normalize_phone(data.get("phone"))
+        if not lv_otp.is_valid_email(email):
+            return jsonify({"error": "Please enter a valid email address first."}), 400
+        if not phone:
+            return jsonify({"error": "Please enter a valid primary phone number first."}), 400
+        email_res = lv_otp.issue_otp_challenge(LOCAL_DB_PATH, secret, "visitor_pass", "email", email)
+        phone_res = lv_otp.issue_otp_challenge(LOCAL_DB_PATH, secret, "visitor_pass", "phone", phone)
+        session["_visitor_otp_targets"] = {"email": email_res["target"], "phone": phone_res["target"]}
+        return jsonify({"ok": True, "email": email_res, "phone": phone_res})
+
+    if purpose == "login":
+        identifier = str(data.get("username") or "").strip()
+        password = str(data.get("password") or "").strip()
+        pending = session.get("_pending_login")
+        user = None
+        if pending and not identifier and not password:
+            user = get_user_by_id(pending.get("uid"))
+        else:
+            if not identifier or not password:
+                return jsonify({"error": "Enter your username/email and password first."}), 400
+            try:
+                user = get_user_by_identifier(identifier, raise_on_error=True)
+            except Exception as exc:
+                return jsonify({"error": f"Database error: {exc}"}), 500
+            if not user or not check_password_hash(user.get("password_hash", ""), password):
+                return jsonify({"error": "Invalid username or password."}), 401
+            if user.get("is_suspended"):
+                return jsonify({"error": "This account has been suspended."}), 403
+        if not user:
+            return jsonify({"error": "Session expired. Please re-enter your login credentials."}), 401
+
+        target_email = lv_otp.normalize_email(data.get("email") or user.get("email"))
+        raw_user_phone = str(user.get("phone") or "").strip()
+        override_phone = lv_otp.normalize_phone(data.get("phone"))
+        target_phone = override_phone or lv_otp.normalize_phone(raw_user_phone)
+        if not lv_otp.is_valid_email(target_email):
+            return jsonify({"error": "No valid email found on this account."}), 400
+        if not target_phone:
+            return jsonify({"error": "Please enter your phone number to receive Phone OTP.", "need_phone": True}), 400
+
+        email_res = lv_otp.issue_otp_challenge(LOCAL_DB_PATH, secret, "login", "email", target_email)
+        phone_res = lv_otp.issue_otp_challenge(LOCAL_DB_PATH, secret, "login", "phone", target_phone)
+        session["_login_otp_targets"] = {
+            "uid": user["id"],
+            "email": email_res["target"],
+            "phone": phone_res["target"],
+        }
+        return jsonify({"ok": True, "email": email_res, "phone": phone_res})
+
+    if purpose == "forgot":
+        channel = str(data.get("channel") or "email").strip().lower()
+        if channel not in lv_otp.VALID_OTP_CHANNELS:
+            return jsonify({"error": "Choose Email or Phone verification."}), 400
+        contact = str(data.get("contact") or data.get("account_id") or "").strip()
+        if not contact:
+            return jsonify({"error": f"Please enter your {'email address' if channel == 'email' else 'phone number'}."}), 400
+        user = get_user_by_identifier(contact, channel=channel)
+        target = lv_otp.normalize_email(user.get("email")) if (user and channel == "email") else (lv_otp.normalize_phone(user.get("phone")) if user else "")
+        if not user or not target:
+            return jsonify({"error": f"No registered account found with that {channel}."}), 404
+        res = lv_otp.issue_otp_challenge(LOCAL_DB_PATH, secret, "forgot", channel, target)
+        session["_forgot_otp"] = {"uid": user["id"], "channel": channel, "target": res["target"], "ts": time.time()}
+        return jsonify({"ok": True, "channel": channel, "otp": res})
+
+    if purpose == "settings_password":
+        uid = session.get("user_id")
+        if not uid:
+            return jsonify({"error": "Please log in first."}), 401
+        user = get_user_by_id(uid)
+        if not user:
+            return jsonify({"error": "User not found."}), 404
+        channel = str(data.get("channel") or "email").strip().lower()
+        if channel not in lv_otp.VALID_OTP_CHANNELS:
+            return jsonify({"error": "Choose Email or Phone verification."}), 400
+        if channel == "email":
+            target = lv_otp.normalize_email(user.get("email"))
+            if not lv_otp.is_valid_email(target):
+                return jsonify({"error": "No valid email found on your profile."}), 400
+        else:
+            target = lv_otp.normalize_phone(data.get("phone") or user.get("phone"))
+            if not target:
+                return jsonify({"error": "Please enter a valid phone number to receive Phone OTP."}), 400
+        res = lv_otp.issue_otp_challenge(LOCAL_DB_PATH, secret, "settings_password", channel, target)
+        session["_settings_pwd_otp"] = {"uid": user["id"], "channel": channel, "target": res["target"], "ts": time.time()}
+        return jsonify({"ok": True, "channel": channel, "otp": res})
+
+    return jsonify({"error": "Unsupported OTP request."}), 400
+
+
+@app.route("/forgot-password/verify-otp", methods=["POST"])
+def forgot_password_verify_otp():
+    if is_rate_limited(f"forgot_verify:{get_client_ip()}", limit=12, window_seconds=300):
+        flash("Too many reset attempts. Please wait a few minutes.", "error")
+        return redirect(url_for("home", section="auth"))
+
+    channel = (request.form.get("channel") or "email").strip().lower()
+    contact = (request.form.get("contact") or "").strip()
+    otp_code = (request.form.get("otp_code") or "").strip()
+    new_password = (request.form.get("new_password") or "").strip()
+    confirm_password = (request.form.get("confirm_password") or "").strip()
+
+    if channel not in lv_otp.VALID_OTP_CHANNELS:
+        flash("Select Email or Phone verification.", "error")
+        return redirect(url_for("home", section="auth"))
+    if not contact or not otp_code:
+        flash("Please enter your contact and 6-digit OTP.", "error")
+        return redirect(url_for("home", section="auth"))
+    if not new_password or len(new_password) < 6:
+        flash("New password must be at least 6 characters long.", "error")
+        return redirect(url_for("home", section="auth"))
+    if new_password != confirm_password:
+        flash("New password and confirmation password do not match.", "error")
+        return redirect(url_for("home", section="auth"))
+    if not supabase:
+        flash("Database error. Please try again later.", "error")
+        return redirect(url_for("home", section="auth"))
+
+    user = get_user_by_identifier(contact, channel=channel)
+    if not user:
+        pending = session.get("_forgot_otp") or {}
+        if pending.get("uid"):
+            user = get_user_by_id(pending["uid"])
+    if not user:
+        flash("Account not found for the provided Email/Phone.", "error")
+        return redirect(url_for("home", section="auth"))
+
+    target = user.get("email") if channel == "email" else user.get("phone")
+    ok, err_msg = lv_otp.check_otp_challenge(
+        LOCAL_DB_PATH, app.config["SECRET_KEY"], "forgot", channel, target, otp_code, consume=True
+    )
+    if not ok:
+        flash(err_msg, "error")
+        return redirect(url_for("home", section="auth"))
+
+    try:
+        supabase.table("users").update({"password_hash": generate_password_hash(new_password)}).eq("id", user["id"]).execute()
+        invalidate_user_cache(user["id"])
+        session.pop("_forgot_otp", None)
+        flash("Password reset verified with OTP! Please log in with your new password.", "success")
+    except Exception as exc:
+        flash(f"Error resetting password: {exc}", "error")
+    return redirect(url_for("home", section="auth"))
+
+
 @app.route("/reset-password/<token>", methods=["GET", "POST"])
 def reset_password_token(token):
     try:
@@ -1428,13 +1649,16 @@ def login():
 
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "").strip()
+    email_otp = request.form.get("email_otp", "").strip()
+    phone_otp = request.form.get("phone_otp", "").strip()
+    override_phone = lv_otp.normalize_phone(request.form.get("otp_phone", ""))
 
     if not username or not password:
         flash("Please enter both username/email and password.", "error")
         return redirect(url_for("home", section="auth"))
 
     try:
-        user = get_user_by_username(username, raise_on_error=True)
+        user = get_user_by_identifier(username, raise_on_error=True)
     except Exception as e:
         flash(f"Unable to connect to Supabase database. Please check if your Supabase project is active. ({e})", "error")
         return redirect(url_for("home", section="auth"))
@@ -1447,21 +1671,117 @@ def login():
         flash("This account has been suspended. Please contact the administrator.", "error")
         return redirect(url_for("home", section="auth"))
 
-    session.clear()
-    session["user_id"] = user["id"]
-    session["username"] = user["username"]
-    role = get_user_role(user)
-    session["role"] = role
-    session["logged_in"] = True
-    session["is_admin"] = bool(user.get("is_admin"))
-    creator_prof = lv_svc.get_creator_by_user(supabase, LOCAL_DB_PATH, user["id"])
-    session["is_creator"] = bool(user.get("is_creator") or creator_prof)
-    if user.get("preferred_ui_lang"):
-        session["ui_lang"] = user["preferred_ui_lang"]
-    flash("Login successful.", "success")
-    if user.get("is_admin"):
-        return redirect(url_for("admin_dashboard"))
-    return redirect(url_for("discover_page"))
+    login_targets = session.get("_login_otp_targets") or {}
+    if login_targets.get("uid") != user["id"]:
+        login_targets = {}
+    target_email = lv_otp.normalize_email(login_targets.get("email") or user.get("email"))
+    target_phone = override_phone or lv_otp.normalize_phone(login_targets.get("phone") or user.get("phone"))
+
+    if email_otp and phone_otp:
+        ok_e, err_e = lv_otp.check_otp_challenge(
+            LOCAL_DB_PATH, app.config["SECRET_KEY"], "login", "email", target_email, email_otp, consume=False
+        )
+        ok_p, err_p = lv_otp.check_otp_challenge(
+            LOCAL_DB_PATH, app.config["SECRET_KEY"], "login", "phone", target_phone, phone_otp, consume=False
+        )
+        if not ok_e or not ok_p:
+            flash(err_e or err_p, "error")
+            return redirect(url_for("home", section="auth"))
+        lv_otp.consume_otp_challenges(
+            LOCAL_DB_PATH,
+            [("login", "email", target_email), ("login", "phone", target_phone)],
+        )
+        if override_phone and not lv_otp.normalize_phone(user.get("phone")):
+            try:
+                supabase.table("users").update({"phone": override_phone}).eq("id", user["id"]).execute()
+                invalidate_user_cache(user["id"])
+            except Exception:
+                pass
+        return _complete_user_login(user)
+
+    # Password verified — proceed to Step 2 Email + Phone OTP verification
+    email_res = (
+        lv_otp.issue_otp_challenge(LOCAL_DB_PATH, app.config["SECRET_KEY"], "login", "email", target_email)
+        if lv_otp.is_valid_email(target_email)
+        else None
+    )
+    phone_res = (
+        lv_otp.issue_otp_challenge(LOCAL_DB_PATH, app.config["SECRET_KEY"], "login", "phone", target_phone)
+        if target_phone
+        else None
+    )
+    session["_pending_login"] = {
+        "uid": user["id"],
+        "email": target_email,
+        "phone": target_phone,
+        "ts": time.time(),
+        "email_preview": email_res.get("preview_code") if email_res else None,
+        "phone_preview": phone_res.get("preview_code") if phone_res else None,
+    }
+    return redirect(url_for("login_verify_otp"))
+
+
+@app.route("/login/verify-otp", methods=["GET", "POST"])
+def login_verify_otp():
+    pending = session.get("_pending_login")
+    if not pending or (time.time() - float(pending.get("ts") or 0)) > 600:
+        session.pop("_pending_login", None)
+        flash("Login verification session expired. Please sign in again.", "error")
+        return redirect(url_for("home", section="auth"))
+
+    user = get_user_by_id(pending.get("uid"))
+    if not user or user.get("is_suspended"):
+        session.pop("_pending_login", None)
+        flash("Please sign in again.", "error")
+        return redirect(url_for("home", section="auth"))
+
+    target_email = lv_otp.normalize_email(pending.get("email") or user.get("email"))
+    target_phone = lv_otp.normalize_phone(pending.get("phone") or user.get("phone"))
+
+    if request.method == "POST":
+        email_otp = request.form.get("email_otp", "").strip()
+        phone_otp = request.form.get("phone_otp", "").strip()
+        entered_phone = lv_otp.normalize_phone(request.form.get("phone", ""))
+        effective_phone = entered_phone or target_phone
+
+        ok_e, err_e = lv_otp.check_otp_challenge(
+            LOCAL_DB_PATH, app.config["SECRET_KEY"], "login", "email", target_email, email_otp, consume=False
+        )
+        ok_p, err_p = lv_otp.check_otp_challenge(
+            LOCAL_DB_PATH, app.config["SECRET_KEY"], "login", "phone", effective_phone, phone_otp, consume=False
+        )
+        if not ok_e or not ok_p:
+            flash(err_e or err_p, "error")
+            return render_template(
+                "login_verify.html",
+                masked_email=lv_otp.mask_email(target_email),
+                masked_phone=lv_otp.mask_phone(effective_phone) if effective_phone else "",
+                has_phone=bool(effective_phone),
+                email_preview=pending.get("email_preview"),
+                phone_preview=pending.get("phone_preview"),
+            )
+
+        lv_otp.consume_otp_challenges(
+            LOCAL_DB_PATH,
+            [("login", "email", target_email), ("login", "phone", effective_phone)],
+        )
+        if entered_phone and not lv_otp.normalize_phone(user.get("phone")):
+            try:
+                supabase.table("users").update({"phone": entered_phone}).eq("id", user["id"]).execute()
+                invalidate_user_cache(user["id"])
+            except Exception:
+                pass
+        session.pop("_pending_login", None)
+        return _complete_user_login(user)
+
+    return render_template(
+        "login_verify.html",
+        masked_email=lv_otp.mask_email(target_email),
+        masked_phone=lv_otp.mask_phone(target_phone) if target_phone else "",
+        has_phone=bool(target_phone),
+        email_preview=pending.get("email_preview"),
+        phone_preview=pending.get("phone_preview"),
+    )
 
 
 @app.route("/register", methods=["POST"])
@@ -1471,27 +1791,39 @@ def register():
         return redirect(url_for("home", section="auth"))
 
     name = request.form.get("name", "").strip()
-    email = request.form.get("email", "").strip()
+    email = lv_otp.normalize_email(request.form.get("email", ""))
     username = request.form.get("username", "").strip()
-    phone = request.form.get("phone", "").strip()
+    phone = lv_otp.normalize_phone(request.form.get("phone", ""))
     role = request.form.get("role", "student").strip().lower()
     password = request.form.get("password", "").strip()
+    email_otp = request.form.get("email_otp", "").strip()
+    phone_otp = request.form.get("phone_otp", "").strip()
 
-    if not all([name, email, username, password]):
-        flash("Please fill in all required fields.", "error")
-        return redirect(url_for("home"))
+    if not all([name, email, username, phone, password]):
+        flash("Please fill in name, email, phone number, username, and password.", "error")
+        return redirect(url_for("home", section="auth"))
+
+    ok_e, err_e = lv_otp.check_otp_challenge(
+        LOCAL_DB_PATH, app.config["SECRET_KEY"], "signup", "email", email, email_otp, consume=False
+    )
+    ok_p, err_p = lv_otp.check_otp_challenge(
+        LOCAL_DB_PATH, app.config["SECRET_KEY"], "signup", "phone", phone, phone_otp, consume=False
+    )
+    if not ok_e or not ok_p:
+        flash(err_e or err_p, "error")
+        return redirect(url_for("home", section="auth"))
 
     if role not in {"student", "other"}:
         role = "student"
 
     if get_user_by_username(username):
         flash("This username is already taken.", "error")
-        return redirect(url_for("home"))
+        return redirect(url_for("home", section="auth"))
 
     if not supabase:
         flash("Database error. Please try again later.", "error")
-        return redirect(url_for("home"))
-    
+        return redirect(url_for("home", section="auth"))
+
     try:
         supabase.table("users").insert({
             "name": name,
@@ -1499,15 +1831,19 @@ def register():
             "username": username,
             "password_hash": generate_password_hash(password),
             "role": role,
-            "phone": phone or None,
+            "phone": phone,
         }).execute()
     except Exception as e:
         if "duplicate" in str(e).lower():
             flash("A user with that email already exists.", "error")
         else:
             flash(f"Registration error: {e}", "error")
-        return redirect(url_for("home"))
+        return redirect(url_for("home", section="auth"))
 
+    lv_otp.consume_otp_challenges(
+        LOCAL_DB_PATH,
+        [("signup", "email", email), ("signup", "phone", phone)],
+    )
     user = get_user_by_username(username)
     session.clear()
     session["user_id"] = user["id"]
@@ -1515,7 +1851,9 @@ def register():
     session["role"] = get_user_role(user)
     session["logged_in"] = True
     session["is_admin"] = bool(user.get("is_admin"))
-    flash("Registration successful! Welcome to LitVerse.", "success")
+    session["email_verified"] = True
+    session["phone_verified"] = True
+    flash("Email & Phone verified! Registration successful. Welcome to LitVerse.", "success")
     return redirect(url_for("discover_page"))
 
 
@@ -1578,12 +1916,15 @@ def change_password():
         flash("Please log in to change your password.", "error")
         return redirect(url_for("home"))
 
+    otp_channel = request.form.get("otp_channel", "email").strip().lower()
+    otp_code = request.form.get("otp_code", "").strip()
+    otp_phone = lv_otp.normalize_phone(request.form.get("otp_phone", ""))
     current_password = request.form.get("current_password", "").strip()
     new_password = request.form.get("new_password", "").strip()
     confirm_password = request.form.get("confirm_password", "").strip()
 
-    if not current_password or not new_password or not confirm_password:
-        flash("Please fill in all password fields.", "error")
+    if not new_password or not confirm_password:
+        flash("Please fill in your new password and confirmation.", "error")
         return redirect(url_for("settings_page"))
 
     if new_password != confirm_password:
@@ -1595,23 +1936,43 @@ def change_password():
         return redirect(url_for("settings_page"))
 
     user = get_user_by_id(session["user_id"])
-    if not user or not check_password_hash(user["password_hash"], current_password):
+    if not user:
+        flash("Account not found.", "error")
+        return redirect(url_for("settings_page"))
+
+    if current_password and not check_password_hash(user["password_hash"], current_password):
         flash("Your current password is incorrect.", "error")
+        return redirect(url_for("settings_page"))
+
+    if otp_channel not in lv_otp.VALID_OTP_CHANNELS:
+        otp_channel = "email"
+    target = (
+        lv_otp.normalize_email(user.get("email"))
+        if otp_channel == "email"
+        else (otp_phone or lv_otp.normalize_phone(user.get("phone")))
+    )
+    ok_otp, err_otp = lv_otp.check_otp_challenge(
+        LOCAL_DB_PATH, app.config["SECRET_KEY"], "settings_password", otp_channel, target, otp_code, consume=True
+    )
+    if not ok_otp:
+        flash(err_otp, "error")
         return redirect(url_for("settings_page"))
 
     if not supabase:
         flash("Database error.", "error")
         return redirect(url_for("settings_page"))
-    
+
     try:
-        supabase.table("users").update({
-            "password_hash": generate_password_hash(new_password)
-        }).eq("id", session["user_id"]).execute()
+        update_payload = {"password_hash": generate_password_hash(new_password)}
+        if otp_channel == "phone" and otp_phone and not lv_otp.normalize_phone(user.get("phone")):
+            update_payload["phone"] = otp_phone
+        supabase.table("users").update(update_payload).eq("id", session["user_id"]).execute()
         invalidate_user_cache(session["user_id"])
-        flash("Your password was changed successfully.", "success")
+        session.pop("_settings_pwd_otp", None)
+        flash("OTP verified. Your password was changed successfully.", "success")
     except Exception as e:
         flash(f"Error changing password: {e}", "error")
-    
+
     return redirect(url_for("settings_page"))
 
 
@@ -1719,11 +2080,23 @@ def submit_details():
     mandatory_fields = [name, email, phone1, address, institution_name]
     if not all(mandatory_fields):
         flash("Name, email, primary phone, institution, and address are required.", "error")
-        return redirect(url_for("home"))
+        return redirect(url_for("home", section="entry"))
+
+    email_otp = request.form.get("email_otp", "").strip()
+    phone_otp = request.form.get("phone_otp", "").strip()
+    ok_e, err_e = lv_otp.check_otp_challenge(
+        LOCAL_DB_PATH, app.config["SECRET_KEY"], "visitor_pass", "email", email, email_otp, consume=False
+    )
+    ok_p, err_p = lv_otp.check_otp_challenge(
+        LOCAL_DB_PATH, app.config["SECRET_KEY"], "visitor_pass", "phone", phone1, phone_otp, consume=False
+    )
+    if not ok_e or not ok_p:
+        flash(err_e or err_p, "error")
+        return redirect(url_for("home", section="entry"))
 
     if not supabase:
         flash("Database error.", "error")
-        return redirect(url_for("home"))
+        return redirect(url_for("home", section="entry"))
 
     student_no = str(random.randint(100000, 999999))
 
@@ -1748,11 +2121,15 @@ def submit_details():
             "parent_occupation": parent_occupation,
             "student_no": student_no,
         }).execute()
-        flash("Your details were saved successfully.", "success")
+        lv_otp.consume_otp_challenges(
+            LOCAL_DB_PATH,
+            [("visitor_pass", "email", email), ("visitor_pass", "phone", phone1)],
+        )
+        flash("Email & Phone verified! Your Digital Visitor Pass has been generated.", "success")
     except Exception as e:
         flash(f"Error saving details: {e}", "error")
-    
-    return redirect(url_for("home"))
+
+    return redirect(url_for("home", section="entry"))
 
 
 def _book_metadata_from_form():

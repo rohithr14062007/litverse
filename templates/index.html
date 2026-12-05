@@ -40,17 +40,33 @@
                   <h2>Welcome Back to LitVerse</h2>
                   <p class="auth-box-subtitle">Sign in to read online, sync shelves, and publish stories</p>
                 </div>
-                <form method="post" action="{{ url_for('login') }}" class="stacked-form">
+                <form method="post" action="{{ url_for('login') }}" class="stacked-form" id="login-main-form">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                   <label>
-                    <span>Username or Email</span>
-                    <input type="text" name="username" placeholder="Enter username or email" required />
+                    <span>Username, Email, or Phone</span>
+                    <input type="text" name="username" id="login-identifier-input" placeholder="Enter username, email, or phone" required />
                   </label>
                   <label>
                     <span>Password</span>
-                    <input type="password" name="password" placeholder="Enter password" required />
+                    <input type="password" name="password" id="login-password-input" placeholder="Enter password" required />
                   </label>
-                  <button type="submit" class="primary-button">Login</button>
+
+                  <div class="lv-otp-box">
+                    <div class="lv-otp-head">
+                      <div>
+                        <strong>Email &amp; Phone OTP Verification</strong>
+                        <small>Verify both email and phone codes now, or continue to Step 2 after password check.</small>
+                      </div>
+                      <button type="button" class="secondary-button small" onclick="sendLoginInlineOtps()">Send OTPs</button>
+                    </div>
+                    <div class="lv-otp-preview hidden" id="login-otp-preview"></div>
+                    <div class="lv-otp-grid hidden" id="login-otp-fields">
+                      <label><span>Email OTP</span><input type="text" name="email_otp" id="login-email-otp" inputmode="numeric" maxlength="6" placeholder="6-digit Email OTP" /></label>
+                      <label><span>Phone OTP</span><input type="text" name="phone_otp" id="login-phone-otp" inputmode="numeric" maxlength="6" placeholder="6-digit Phone OTP" /></label>
+                    </div>
+                  </div>
+
+                  <button type="submit" class="primary-button">Verify &amp; Login</button>
                 </form>
                 <div class="auth-extra-links" style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px;">
                   <p class="auth-switch-text" style="margin: 0;">
@@ -65,12 +81,12 @@
                   <h2>Create Your LitVerse Account</h2>
                   <p class="auth-box-subtitle">Access global literature, personal shelves, Reader Studio &amp; Creator Hub</p>
                 </div>
-                <form method="post" action="{{ url_for('register') }}" class="stacked-form">
+                <form method="post" action="{{ url_for('register') }}" class="stacked-form" id="signup-main-form">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                  <label><span>Full Name</span><input type="text" name="name" placeholder="Enter full name" required /></label>
-                  <label><span>Email</span><input type="email" name="email" placeholder="Enter email address" required /></label>
-                  <label><span>Username</span><input type="text" name="username" placeholder="Choose a username" required /></label>
-                  <label><span>Phone Number (Optional)</span><input type="tel" name="phone" placeholder="+1 555 019 2834" /></label>
+                  <label><span>Full Name *</span><input type="text" name="name" placeholder="Enter full name" required /></label>
+                  <label><span>Email *</span><input type="email" name="email" id="signup-email-input" placeholder="Enter email address" required /></label>
+                  <label><span>Username *</span><input type="text" name="username" placeholder="Choose a username" required /></label>
+                  <label><span>Phone Number *</span><input type="tel" name="phone" id="signup-phone-input" pattern="[+\d\s()-]{7,20}" placeholder="+91 98765 43210" required /></label>
                   <label>
                     <span>Account Type</span>
                     <select name="role">
@@ -78,8 +94,24 @@
                       <option value="other">General Reader / Creator</option>
                     </select>
                   </label>
-                  <label><span>Password</span><input type="password" name="password" placeholder="Create password (min. 6 chars)" minlength="6" required /></label>
-                  <button type="submit" class="primary-button">Register Account</button>
+                  <label><span>Password *</span><input type="password" name="password" placeholder="Create password (min. 6 chars)" minlength="6" required /></label>
+
+                  <div class="lv-otp-box">
+                    <div class="lv-otp-head">
+                      <div>
+                        <strong>Verify Email &amp; Phone OTP *</strong>
+                        <small>Both Email OTP and Phone OTP are required to activate your account.</small>
+                      </div>
+                      <button type="button" class="secondary-button small" onclick="sendSignupOtps()">Send Email &amp; Phone OTP</button>
+                    </div>
+                    <div class="lv-otp-preview hidden" id="signup-otp-preview"></div>
+                    <div class="lv-otp-grid">
+                      <label><span>Email OTP *</span><input type="text" name="email_otp" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6-digit Email OTP" required /></label>
+                      <label><span>Phone OTP *</span><input type="text" name="phone_otp" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6-digit Phone OTP" required /></label>
+                    </div>
+                  </div>
+
+                  <button type="submit" class="primary-button">Verify &amp; Register Account</button>
                 </form>
                 <p class="auth-switch-text">
                   Already registered? <button type="button" class="text-link-btn" onclick="switchAuthSubTab('login')">Login here</button>
@@ -601,13 +633,13 @@
               {% endif %}
 
               <h2>Digital Library Pass Registration</h2>
-              <form method="post" action="{{ url_for('submit_details') }}" class="stacked-form">
+              <form method="post" action="{{ url_for('submit_details') }}" class="stacked-form" id="visitor-pass-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 <div class="details-section">
                   <h3>Personal &amp; Institutional Details</h3>
                   <div class="details-grid">
                     <label><span>Name *</span><input type="text" name="name" value="{{ current_user['name'] if current_user else '' }}" required /></label>
-                    <label><span>Email *</span><input type="email" name="email" value="{{ current_user['email'] if current_user else '' }}" required /></label>
+                    <label><span>Email *</span><input type="email" name="email" id="visitor-email-input" value="{{ current_user['email'] if current_user else '' }}" required /></label>
                     <label><span>Institution / Organization *</span><input type="text" name="institution_name" placeholder="School / University / Organization" required /></label>
                     <label><span>Country / Nationality</span><input type="text" name="nationality" placeholder="e.g. United States, India, Japan" /></label>
                     <label><span>Date of Birth</span><input type="date" name="date_of_birth" /></label>
@@ -617,13 +649,29 @@
                 <div class="details-section">
                   <h3>Contact &amp; Mailing Details</h3>
                   <div class="details-grid">
-                    <label><span>Primary Phone *</span><input type="tel" name="phone1" pattern="[+\d\s()-]{7,20}" placeholder="+1 555 019 2834" required /></label>
+                    <label><span>Primary Phone *</span><input type="tel" name="phone1" id="visitor-phone-input" value="{{ current_user['phone'] if current_user and current_user.get('phone') else '' }}" pattern="[+\d\s()-]{7,20}" placeholder="+91 98765 43210" required /></label>
                     <label><span>Secondary Phone (Optional)</span><input type="tel" name="phone2" pattern="[+\d\s()-]{7,20}" /></label>
                     <label><span>Postal / ZIP Code</span><input type="text" name="pincode" placeholder="Postal / ZIP Code" /></label>
                   </div>
                   <label style="margin-top: 12px;"><span>Full Address *</span><textarea name="address" rows="3" required placeholder="Street, city, state/province, country..."></textarea></label>
                 </div>
-                <button type="submit" class="primary-button">Save My Details</button>
+
+                <div class="lv-otp-box">
+                  <div class="lv-otp-head">
+                    <div>
+                      <strong>Verify Visitor Email &amp; Primary Phone (OTP) *</strong>
+                      <small>Verify both OTP codes before generating your official Digital Visitor Pass.</small>
+                    </div>
+                    <button type="button" class="secondary-button small" onclick="sendVisitorPassOtps()">Send Email &amp; Phone OTP</button>
+                  </div>
+                  <div class="lv-otp-preview hidden" id="visitor-otp-preview"></div>
+                  <div class="lv-otp-grid">
+                    <label><span>Email OTP *</span><input type="text" name="email_otp" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6-digit Email OTP" required /></label>
+                    <label><span>Phone OTP *</span><input type="text" name="phone_otp" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6-digit Phone OTP" required /></label>
+                  </div>
+                </div>
+
+                <button type="submit" class="primary-button">Verify &amp; Generate Visitor Pass</button>
               </form>
             </div>
           </section>
@@ -636,17 +684,32 @@
     {% include '_idcard_modal.html' %}
 
     <div id="forgot-password-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="forgot-modal-title">
-      <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-box" style="max-width: 470px;">
         <div class="modal-header">
-          <h3 id="forgot-modal-title">Reset Password</h3>
+          <h3 id="forgot-modal-title">Reset Password with OTP</h3>
           <button type="button" class="modal-close" onclick="closeForgotPasswordModal()">&times;</button>
         </div>
         <div class="modal-body">
-          <p class="meta" style="margin-bottom: 14px;">Enter your username or registered email address. If email delivery is enabled, we will send a secure 30-minute reset link.</p>
-          <form method="post" action="{{ url_for('forgot_password') }}" class="stacked-form">
+          <p class="meta" style="margin-bottom: 12px;">Choose Email or Phone verification to receive a 6-digit OTP and set a new password.</p>
+          <form method="post" action="{{ url_for('forgot_password_verify_otp') }}" class="stacked-form" id="forgot-otp-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <label><span>Username or Registered Email</span><input type="text" name="account_id" required placeholder="Enter username or email" /></label>
-            <button type="submit" class="primary-button" style="width: 100%; margin-top: 8px;">Send Reset Link</button>
+            <input type="hidden" name="channel" id="forgot-otp-channel" value="email" />
+            <div class="lv-otp-channel-row" role="group" aria-label="Verification method">
+              <button type="button" class="lv-otp-channel-btn active" data-channel="email" onclick="setForgotOtpChannel('email')">📧 Email OTP</button>
+              <button type="button" class="lv-otp-channel-btn" data-channel="phone" onclick="setForgotOtpChannel('phone')">📱 Phone OTP</button>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: flex-end;">
+              <label style="flex: 1;">
+                <span id="forgot-contact-label">Registered Email Address *</span>
+                <input type="text" name="contact" id="forgot-contact-input" required placeholder="Enter registered email address" />
+              </label>
+              <button type="button" class="secondary-button small" style="margin-bottom: 2px; white-space: nowrap;" onclick="sendForgotOtp()">Send OTP</button>
+            </div>
+            <div class="lv-otp-preview hidden" id="forgot-otp-preview"></div>
+            <label><span>6-Digit Verification OTP *</span><input type="text" name="otp_code" inputmode="numeric" pattern="\d{6}" maxlength="6" required placeholder="Enter 6-digit OTP" /></label>
+            <label><span>New Password *</span><input type="password" name="new_password" minlength="6" required placeholder="Create new password (min. 6 chars)" /></label>
+            <label><span>Confirm New Password *</span><input type="password" name="confirm_password" minlength="6" required placeholder="Confirm new password" /></label>
+            <button type="submit" class="primary-button" style="width: 100%; margin-top: 6px;">Verify OTP &amp; Reset Password</button>
           </form>
         </div>
       </div>

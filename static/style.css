@@ -3796,3 +3796,103 @@ body.light-theme .lv-manga-showcase {
     width: min(320px, 90vw);
   }
 }
+
+/* ==========================================
+   DUAL EMAIL + PHONE OTP VERIFICATION UI
+   ========================================== */
+.lv-otp-box {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--stroke-strong);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lv-otp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lv-otp-head strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.lv-otp-head small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.lv-otp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lv-otp-channel-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lv-otp-channel-btn {
+  flex: 1 1 140px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke-strong);
+  background: var(--surface-1);
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.lv-otp-channel-btn.active {
+  background: rgba(155, 123, 255, 0.16);
+  border-color: rgba(155, 123, 255, 0.6);
+  color: var(--text);
+}
+
+.lv-otp-preview {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(155, 123, 255, 0.12);
+  border: 1px solid rgba(155, 123, 255, 0.35);
+  font-size: 0.82rem;
+}
+
+.lv-otp-preview strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--primary);
+}
+
+.lv-otp-preview-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lv-otp-preview code {
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-1);
+  color: var(--text);
+}
+
+@media (max-width: 600px) {
+  .lv-otp-grid {
+    grid-template-columns: 1fr;
+  }
+}

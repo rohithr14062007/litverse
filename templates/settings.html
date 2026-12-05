@@ -86,22 +86,47 @@
         <!-- Security & Password Panel -->
         <section id="password-tab" class="settings-panel panel">
           <div class="panel-inner">
-            <h2>Security & Password</h2>
-            <form method="post" action="{{ url_for('change_password') }}" class="stacked-form">
+            <h2>Security &amp; Password (OTP Verified)</h2>
+            <form method="post" action="{{ url_for('change_password') }}" class="stacked-form" id="settings-password-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+              <input type="hidden" name="otp_channel" id="settings-otp-channel" value="email" />
+
+              <div class="lv-otp-box">
+                <div class="lv-otp-head">
+                  <div>
+                    <strong>Verify Identity with Email or Phone OTP *</strong>
+                    <small>Receive a 6-digit OTP on your registered email or phone before resetting your password.</small>
+                  </div>
+                  <button type="button" class="secondary-button small" onclick="sendSettingsOtp()">Send OTP</button>
+                </div>
+                <div class="lv-otp-channel-row" role="group" aria-label="Settings OTP method">
+                  <button type="button" class="lv-otp-channel-btn active" data-channel="email" onclick="setSettingsOtpChannel('email')">📧 Email ({{ current_user['email'] if current_user else '' }})</button>
+                  <button type="button" class="lv-otp-channel-btn" data-channel="phone" onclick="setSettingsOtpChannel('phone')">📱 Phone ({{ (current_user['phone'] if current_user and current_user.get('phone') else 'Add Phone') }})</button>
+                </div>
+                <label class="hidden" id="settings-phone-override-wrap" style="margin-top: 10px;">
+                  <span>Phone Number for OTP</span>
+                  <input type="tel" name="otp_phone" id="settings-otp-phone" value="{{ current_user['phone'] if current_user and current_user.get('phone') else '' }}" placeholder="+91 98765 43210" />
+                </label>
+                <div class="lv-otp-preview hidden" id="settings-otp-preview"></div>
+                <label style="margin-top: 10px;">
+                  <span>6-Digit Verification OTP *</span>
+                  <input type="text" name="otp_code" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="Enter 6-digit OTP" required />
+                </label>
+              </div>
+
               <label>
-                <span>Current Password</span>
-                <input type="password" name="current_password" placeholder="Enter current password" required />
+                <span>Current Password (Optional if verified via OTP)</span>
+                <input type="password" name="current_password" placeholder="Enter current password (optional)" />
               </label>
               <label>
-                <span>New Password</span>
-                <input type="password" name="new_password" placeholder="Enter new password (min. 6 characters)" required />
+                <span>New Password *</span>
+                <input type="password" name="new_password" placeholder="Enter new password (min. 6 characters)" minlength="6" required />
               </label>
               <label>
-                <span>Confirm New Password</span>
-                <input type="password" name="confirm_password" placeholder="Re-enter new password" required />
+                <span>Confirm New Password *</span>
+                <input type="password" name="confirm_password" placeholder="Re-enter new password" minlength="6" required />
               </label>
-              <button type="submit" class="primary-button">Update Password</button>
+              <button type="submit" class="primary-button">Verify OTP &amp; Update Password</button>
             </form>
           </div>
         </section>
