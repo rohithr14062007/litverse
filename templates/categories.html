@@ -10,38 +10,71 @@
       <section class="lv-page-header">
         <div>
           <span class="hero-badge">✦ Curated Taxonomy</span>
-          <h1>{{ selected_cat['name'] if selected_cat else 'Library Categories & Subcategories' }}</h1>
-          <p class="meta">Browse textbooks, literature, fiction, manga &amp; comics, independent creator works, and knowledge disciplines.</p>
+          <h1>{{ selected_cat['name'] if selected_cat else 'Browse by Category' }}</h1>
+          <p class="meta">Select a category below to filter publications or focus on a specific subject.</p>
         </div>
         {% if selected_slug %}
-          <a href="{{ url_for('categories_page') }}" class="ghost-button small">All Categories</a>
+          <a href="{{ url_for('categories_page') }}" class="ghost-button small">← All Categories</a>
         {% endif %}
       </section>
 
-      <section class="lv-taxonomy-grid">
+      <section class="lv-cat-directory" aria-label="Category directory">
         {% for cat in categories %}
-          <div class="lv-taxonomy-card {% if selected_cat and selected_cat['id'] == cat['id'] %}active{% endif %}">
-            <div class="lv-taxonomy-head">
-              <h3><a href="{{ url_for('categories_page', slug=cat['name']|slugify) }}">{{ cat['name'] }}</a></h3>
-              <a href="{{ url_for('discover_page', category=cat['name']) }}" class="text-link-btn">Filter →</a>
+          {% set cat_subs = sub_by_cat_name.get(cat['name']|lower, []) %}
+          {% set cnt = cat_counts.get(cat['id'], 0) %}
+          <a href="{{ url_for('categories_page', slug=cat['name']|slugify) }}" class="lv-cat-card {% if selected_cat and selected_cat['id'] == cat['id'] %}active{% endif %}">
+            <div class="lv-cat-top">
+              <strong>{{ cat['name'] }}</strong>
+              <span class="lv-cat-count">{{ cnt }} {{ 'book' if cnt == 1 else 'books' }}</span>
             </div>
-            <div class="lv-sub-chips">
-              {% for sub in sub_by_cat.get(cat['id'], []) %}
-                <a href="{{ url_for('discover_page', category=cat['name'], subcategory=sub['name']) }}" class="lv-sub-chip">{{ sub['name'] }}</a>
+            <p class="lv-cat-summary">
+              {% if cat_subs %}
+                {{ cat_subs[:3] | join(', ') }}{% if cat_subs|length > 3 %} +{{ cat_subs|length - 3 }} more{% endif %}
               {% else %}
-                <span class="meta">General collection</span>
-              {% endfor %}
-            </div>
-          </div>
+                Curated library collection
+              {% endif %}
+            </p>
+          </a>
         {% endfor %}
       </section>
+
+      {% if not selected_cat %}
+        <details class="lv-all-topics-drawer">
+          <summary>Browse all subjects &amp; subtopics</summary>
+          <div class="lv-topics-list">
+            {% for cat in categories %}
+              {% set cat_subs = sub_by_cat_name.get(cat['name']|lower, []) %}
+              {% if cat_subs %}
+                <div class="lv-topic-row">
+                  <a href="{{ url_for('categories_page', slug=cat['name']|slugify) }}" class="lv-topic-cat">{{ cat['name'] }}</a>
+                  <div class="lv-topic-links">
+                    {% for sub_name in cat_subs %}
+                      <a href="{{ url_for('categories_page', slug=cat['name']|slugify, sub=sub_name) }}">{{ sub_name }}</a>
+                    {% endfor %}
+                  </div>
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </details>
+      {% endif %}
 
       <section class="panel active" style="margin-top: 24px;">
         <div class="panel-inner">
           <div class="section-header">
-            <h2>{{ selected_cat['name'] if selected_cat else 'Catalog Titles' }}</h2>
-            <span class="section-badge">{{ books|length }} titles</span>
+            <h2>{{ selected_cat['name'] if selected_cat else 'All Catalog Titles' }}{% if selected_sub %} — {{ selected_sub }}{% endif %}</h2>
+            <span class="section-badge">{{ books|length }} {{ 'title' if books|length == 1 else 'titles' }}</span>
           </div>
+
+          {% if selected_cat and selected_subs %}
+            <div class="category-pills" style="margin-bottom: 20px;">
+              <a href="{{ url_for('categories_page', slug=selected_cat['name']|slugify) }}" class="cat-pill {% if not selected_sub %}active{% endif %}" style="text-decoration: none;">All {{ selected_cat['name'] }}</a>
+              {% for sub_name in selected_subs %}
+                <a href="{{ url_for('categories_page', slug=selected_cat['name']|slugify, sub=sub_name) }}" class="cat-pill {% if selected_sub|lower == sub_name|lower %}active{% endif %}" style="text-decoration: none;">{{ sub_name }}</a>
+              {% endfor %}
+            </div>
+          {% endif %}
+
           {% if books %}
             <div class="lv-cards-grid">
               {% for book in books %}

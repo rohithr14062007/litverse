@@ -1015,6 +1015,24 @@ def get_student_entries():
         return []
 
 
+def _build_subcategories_by_category_name(categories, subcategories):
+    """Map lowercase category name to its ordered subcategory names, with taxonomy fallback."""
+    from litverse_catalog import CATEGORY_TAXONOMY
+
+    cat_id_to_name = {c.get("id"): (c.get("name") or "").strip().lower() for c in categories}
+    by_name = {}
+    for sub in subcategories:
+        cname = (sub.get("category_name") or cat_id_to_name.get(sub.get("category_id")) or "").strip().lower()
+        name = (sub.get("name") or "").strip()
+        if cname and name and name not in by_name.get(cname, []):
+            by_name.setdefault(cname, []).append(name)
+    for tax in CATEGORY_TAXONOMY:
+        tname = tax["name"].strip().lower()
+        if not by_name.get(tname):
+            by_name[tname] = list(tax["subcategories"])
+    return by_name
+
+
 def _get_recent_download_counts(days=7):
     counts = {}
     if not supabase:
@@ -1093,17 +1111,7 @@ def home():
     default_section = section or "books"
     categories = get_categories()
     subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
-    cat_id_to_name = {c.get("id"): (c.get("name") or "").strip().lower() for c in categories}
-    sub_by_cat_name = {}
-    for sub in subcategories:
-        cname = (sub.get("category_name") or cat_id_to_name.get(sub.get("category_id")) or "").strip().lower()
-        if cname:
-            sub_by_cat_name.setdefault(cname, []).append(sub.get("name"))
-    from litverse_catalog import CATEGORY_TAXONOMY
-    for tax in CATEGORY_TAXONOMY:
-        tname = tax["name"].strip().lower()
-        if not sub_by_cat_name.get(tname):
-            sub_by_cat_name[tname] = list(tax["subcategories"])
+    sub_by_cat_name = _build_subcategories_by_category_name(categories, subcategories)
     announcements = get_announcements(limit=5)
     my_requests = get_book_requests(user_id=user["id"]) if user else []
     user_downloads = get_download_history(user_id=user["id"]) if user else []
@@ -2825,11 +2833,15 @@ def categories_page(slug=None):
         return login_redirect
     categories = get_categories()
     subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+    sub_by_cat_name = _build_subcategories_by_category_name(categories, subcategories)
     all_books = get_books()
-    sub_by_cat = {}
-    for s in subcategories:
-        sub_by_cat.setdefault(s.get("category_id"), []).append(s)
+    cat_counts = {}
+    for b in all_books:
+        cid = b.get("category_id")
+        if cid:
+            cat_counts[cid] = cat_counts.get(cid, 0) + 1
 
+    selected_sub = (request.args.get("sub") or "").strip()
     selected_cat = None
     filtered_books = all_books
     if slug:
@@ -2843,14 +2855,23 @@ def categories_page(slug=None):
         else:
             filtered_books = [b for b in all_books if slug_low in slugify_text(b.get("category_name")) or slug_low in slugify_text(b.get("subcategory_name"))]
 
+    if selected_sub:
+        sub_low = selected_sub.lower()
+        filtered_books = [b for b in filtered_books if (b.get("subcategory_name") or "").strip().lower() == sub_low]
+
+    selected_subs = sub_by_cat_name.get((selected_cat.get("name") or "").strip().lower(), []) if selected_cat else []
+
     return render_template(
         "categories.html",
         current_user=user,
         logged_in=bool(user),
         categories=categories,
-        sub_by_cat=sub_by_cat,
+        cat_counts=cat_counts,
+        sub_by_cat_name=sub_by_cat_name,
         selected_cat=selected_cat,
         selected_slug=slug,
+        selected_sub=selected_sub,
+        selected_subs=selected_subs,
         books=filtered_books,
         user_states=get_user_book_states(user["id"]) if user else {"bookmarks": [], "statuses": {}, "progress": {}},
     )
