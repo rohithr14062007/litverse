@@ -342,6 +342,13 @@ class LitVerseAppTests(unittest.TestCase):
         self.assertEqual(suggest.status_code, 200)
         self.assertEqual(len(suggest.get_json()["suggestions"]), 1)
 
+        # Authenticated pages keep navbar search unlocked and highlight active bookshelf routes
+        for auth_page in ("/settings", "/my-downloads", "/activity"):
+            page_resp = self.client.get(auth_page)
+            self.assertEqual(page_resp.status_code, 200)
+            self.assertIn(b'data-logged-in="true"', page_resp.data)
+        self.assertIn(b'href="/my-library" class="lv-nav-item active"', self.client.get("/my-downloads").data)
+
     def test_epub_and_cbz_extractors_and_reader_endpoints(self):
         chapters = extract_epub_chapters(_build_sample_epub())
         self.assertEqual(len(chapters), 1)

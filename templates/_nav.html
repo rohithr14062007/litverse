@@ -22,7 +22,7 @@
           <a href="{{ url_for('languages_page') }}" class="lv-nav-item {% if request.endpoint in ('languages_page', 'language_detail_page') %}active{% endif %}">{{ ui['nav_languages'] }}</a>
           <a href="{{ url_for('manga_hub_page') }}" class="lv-nav-item {% if request.endpoint == 'manga_hub_page' %}active{% endif %}">{{ ui['nav_manga'] }}</a>
           <a href="{{ url_for('authors_page') }}" class="lv-nav-item {% if request.endpoint in ('authors_page', 'creator_profile_page', 'creator_hub_page') %}active{% endif %}">{{ ui['nav_creators'] }}</a>
-          <a href="{{ url_for('my_library_page') }}" class="lv-nav-item {% if request.endpoint in ('my_library_page', 'my_downloads_page') %}active{% endif %}">{{ ui['nav_bookshelf'] }}</a>
+          <a href="{{ url_for('my_library_page') }}" class="lv-nav-item {% if request.endpoint in ('my_library_page', 'my_downloads') %}active{% endif %}">{{ ui['nav_bookshelf'] }}</a>
         {% else %}
           <a href="{{ url_for('home') }}" class="lv-nav-item {% if request.endpoint == 'home' and request.args.get('section', '') not in ('auth', 'requests', 'entry') %}active{% endif %}">{{ ui['nav_home'] }}</a>
           <a href="{{ url_for('home', section='auth') }}" class="lv-nav-item" onclick="return requireLoginPrompt(event, 'Please sign in to explore the catalog.')">{{ ui['nav_discover'] }}</a>

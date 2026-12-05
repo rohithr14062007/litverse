@@ -4,7 +4,7 @@
     {% include '_head_assets.html' %}
     <title>My Download History | LitVerse</title>
   </head>
-  <body>
+  <body data-logged-in="{{ 'true' if session.get('user_id') else 'false' }}">
     {% include '_nav.html' %}
     <div class="page-shell admin-shell">
       <section class="lv-page-header">

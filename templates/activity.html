@@ -4,7 +4,7 @@
     {% include '_head_assets.html' %}
     <title>Recent Activity | LitVerse</title>
   </head>
-  <body>
+  <body data-logged-in="{{ 'true' if (session.get('user_id') or session.get('logged_in') or session.get('is_admin')) else 'false' }}">
     {% include '_nav.html' %}
     <div class="page-shell activity-shell">
 
