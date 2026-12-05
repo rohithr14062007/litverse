@@ -226,6 +226,30 @@
             {% endif %}
           </div>
 
+          <!-- Classic Library Highlights (Restored & Upgraded) -->
+          <section class="lv-pillars-grid" aria-label="LitVerse core highlights">
+            <a href="{{ url_for('discover_page') }}" class="feature-card" style="text-decoration: none; color: inherit;">
+              <div class="feature-icon">📚</div>
+              <h3>Curated Library Catalog</h3>
+              <p>Browse textbooks, world literature, manga, and academic guides with instant online preview.</p>
+            </a>
+            <a href="{{ url_for('languages_page') }}" class="feature-card" style="text-decoration: none; color: inherit;">
+              <div class="feature-icon">🌐</div>
+              <h3>15+ World Languages</h3>
+              <p>Read Tamil, Hindi, Japanese, Korean, Arabic, French, English, and more in authentic native typography.</p>
+            </a>
+            <button type="button" class="feature-card" style="text-align: left; cursor: pointer; font: inherit; color: inherit;" onclick="showSection('{% if logged_in %}entry{% else %}login{% endif %}')">
+              <div class="feature-icon">🪪</div>
+              <h3>Verified Visitor Pass</h3>
+              <p>Generate and print your official digital student visitor ID card with barcode verification.</p>
+            </button>
+            <button type="button" class="feature-card" style="text-align: left; cursor: pointer; font: inherit; color: inherit;" onclick="showSection('{% if logged_in %}requests{% else %}login{% endif %}')">
+              <div class="feature-icon">📩</div>
+              <h3>Direct Book Requests</h3>
+              <p>Need a specific textbook, manga, or syllabus guide? Request titles directly from the Admin library team.</p>
+            </button>
+          </section>
+
           <!-- 2. Continue Reading (when signed in with progress) & Personalized Recommendations -->
           {% set continue_shelf = shelf_map.get('continue-reading') %}
           {% if logged_in and continue_shelf and continue_shelf['books'] %}
@@ -317,7 +341,7 @@
             </div>
             <div class="lv-genre-mosaic">
               {% for cat in categories[:6] %}
-                {% set cat_subs = subcategories | selectattr('category_id', 'equalto', cat['id']) | list %}
+                {% set cat_subs = sub_by_cat_name.get(cat['name']|lower, []) %}
                 <a href="{{ url_for('categories_page', slug=(cat['name']|slugify)) }}" class="lv-genre-tile">
                   <div class="lv-genre-top">
                     <span class="lv-genre-index">{{ '%02d' % loop.index }}</span>
@@ -325,7 +349,7 @@
                   </div>
                   <h3>{{ cat['name'] }}</h3>
                   {% if cat_subs %}
-                    <p class="lv-genre-subs">{{ cat_subs[:4] | map(attribute='name') | join(' · ') }}</p>
+                    <p class="lv-genre-subs">{{ cat_subs[:4] | join(' · ') }}</p>
                   {% else %}
                     <p class="lv-genre-subs">Curated publications &amp; reading lists</p>
                   {% endif %}

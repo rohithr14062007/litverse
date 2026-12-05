@@ -3187,6 +3187,25 @@ body.light-theme .lv-cinematic-hero {
   color: var(--secondary-accent);
 }
 
+.lv-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 26px;
+}
+
+@media (max-width: 1080px) {
+  .lv-pillars-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .lv-pillars-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Editorial Content Bands */
 .lv-editorial-band {
   margin-top: 56px;

@@ -38,11 +38,16 @@ function showSection(id) {
     subMode = id;
   }
 
-  const sections = document.querySelectorAll('.panel');
-  sections.forEach((section) => section.classList.remove('active'));
+  if (targetId === 'landing' && !document.getElementById('landing')) {
+    targetId = 'books';
+  }
 
   const target = document.getElementById(targetId);
-  if (target) target.classList.add('active');
+  if (!target) return;
+
+  const sections = document.querySelectorAll('.panel');
+  sections.forEach((section) => section.classList.remove('active'));
+  target.classList.add('active');
 
   document.querySelectorAll('.nav-link').forEach((button) => {
     const isActive = button.dataset.section === id || button.dataset.section === targetId;

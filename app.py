@@ -1088,9 +1088,20 @@ def home():
         except Exception as e:
             print(f"Error getting user downloaded books: {e}")
 
-    default_section = section or ("books" if user else "landing")
+    default_section = section or "books"
     categories = get_categories()
     subcategories = lv_svc.get_subcategories(supabase, LOCAL_DB_PATH)
+    cat_id_to_name = {c.get("id"): (c.get("name") or "").strip().lower() for c in categories}
+    sub_by_cat_name = {}
+    for sub in subcategories:
+        cname = (sub.get("category_name") or cat_id_to_name.get(sub.get("category_id")) or "").strip().lower()
+        if cname:
+            sub_by_cat_name.setdefault(cname, []).append(sub.get("name"))
+    from litverse_catalog import CATEGORY_TAXONOMY
+    for tax in CATEGORY_TAXONOMY:
+        tname = tax["name"].strip().lower()
+        if not sub_by_cat_name.get(tname):
+            sub_by_cat_name[tname] = list(tax["subcategories"])
     announcements = get_announcements(limit=5)
     my_requests = get_book_requests(user_id=user["id"]) if user else []
     user_downloads = get_download_history(user_id=user["id"]) if user else []
@@ -1160,6 +1171,7 @@ def home():
         categories=categories,
         category_counts=category_counts,
         subcategories=subcategories,
+        sub_by_cat_name=sub_by_cat_name,
         selected_category_id=selected_category_id,
         selected_language=selected_language,
         available_languages=available_languages,
