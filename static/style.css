@@ -662,8 +662,8 @@ select {
 }
 
 .feature-card {
-  padding: 20px;
-  border-radius: 18px;
+  padding: 13px 15px;
+  border-radius: 14px;
   border: 1px solid var(--stroke);
   background: var(--surface-2);
   transition: transform 0.2s ease, border-color 0.2s ease;
@@ -675,20 +675,20 @@ select {
 }
 
 .feature-icon {
-  font-size: 1.65rem;
-  margin-bottom: 10px;
+  font-size: 1.3rem;
+  margin-bottom: 6px;
 }
 
 .feature-card h3 {
-  margin: 0 0 6px;
-  font-size: 1.05rem;
+  margin: 0 0 4px;
+  font-size: 0.94rem;
 }
 
 .feature-card p {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: 0.78rem;
   color: var(--muted);
-  line-height: 1.55;
+  line-height: 1.42;
 }
 
 /* ==========================================
@@ -3511,8 +3511,9 @@ body.light-theme .lv-cinematic-hero {
 .lv-pillars-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 26px;
+  gap: 12px;
+  max-width: 1120px;
+  margin: 20px auto 0;
 }
 
 @media (max-width: 1080px) {
