@@ -554,6 +554,21 @@ class LitVerseAppTests(unittest.TestCase):
         )
         self.assertIn(b"Incorrect email OTP", wrong_reg.data)
 
+        # 1b. Non-routable .local email falls back to preview even if SMTP_HOST is set
+        orig_host = os.environ.get("SMTP_HOST")
+        os.environ["SMTP_HOST"] = "smtp.example.invalid"
+        try:
+            local_res = litverse_app.lv_otp.issue_otp_challenge(
+                litverse_app.LOCAL_DB_PATH, litverse_app.app.config["SECRET_KEY"], "login", "email", "admin@litverse.local"
+            )
+            self.assertFalse(local_res["sent_live"])
+            self.assertIsNotNone(local_res["preview_code"])
+        finally:
+            if orig_host is None:
+                os.environ.pop("SMTP_HOST", None)
+            else:
+                os.environ["SMTP_HOST"] = orig_host
+
         # 2. Valid Signup Email OTP + Visitor Digital Pass Email OTP
         csrf = self._register_and_login_reader(username="bobtester", email="bob@example.org", phone="")
         bad_pass = self.client.post(

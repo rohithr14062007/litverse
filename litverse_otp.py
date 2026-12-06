@@ -66,6 +66,9 @@ def _deliver_email_otp(to_email, code, purpose):
     smtp_host = (os.environ.get("SMTP_HOST") or "").strip()
     if not smtp_host or not to_email:
         return False, "preview"
+    # Never dispatch external SMTP for non-routable local/placeholder domains (e.g. admin@litverse.local)
+    if normalize_email(to_email).endswith((".local", ".invalid", ".test", ".localhost")):
+        return False, "preview"
     smtp_port = int(os.environ.get("SMTP_PORT", 587))
     smtp_user = (os.environ.get("SMTP_USER") or "").strip()
     smtp_pass = (os.environ.get("SMTP_PASS") or "").strip()
