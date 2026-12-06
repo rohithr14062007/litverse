@@ -19,19 +19,20 @@
       {% endwith %}
 
       <main style="max-width: 980px; margin: 0 auto; width: 100%;">
+        {% set cur_tab = active_tab or 'profile-tab' %}
         <div class="admin-tabs settings-tabs" aria-label="Settings sections">
-          <button type="button" class="settings-tab admin-tab active" data-target="profile-tab">👤 Profile</button>
-          <button type="button" class="settings-tab admin-tab" data-target="password-tab">🔒 Security</button>
+          <button type="button" class="settings-tab admin-tab {% if cur_tab == 'profile-tab' %}active{% endif %}" data-target="profile-tab">👤 Profile</button>
+          <button type="button" class="settings-tab admin-tab {% if cur_tab == 'password-tab' %}active{% endif %}" data-target="password-tab">🔒 Security</button>
           {% if session.get('is_admin') %}
-            <button type="button" class="settings-tab admin-tab" data-target="admin-settings-tab">🛡️ System Settings</button>
+            <button type="button" class="settings-tab admin-tab {% if cur_tab == 'admin-settings-tab' %}active{% endif %}" data-target="admin-settings-tab">🛡️ System Settings</button>
           {% else %}
-            <button type="button" class="settings-tab admin-tab" data-target="preferences-tab">🎨 Preferences</button>
-            <button type="button" class="settings-tab admin-tab" data-target="delete-tab">⚠️ Account</button>
+            <button type="button" class="settings-tab admin-tab {% if cur_tab == 'preferences-tab' %}active{% endif %}" data-target="preferences-tab">🎨 Preferences</button>
+            <button type="button" class="settings-tab admin-tab {% if cur_tab == 'delete-tab' %}active{% endif %}" data-target="delete-tab">⚠️ Account</button>
           {% endif %}
         </div>
 
         <!-- Profile Settings Panel -->
-        <section id="profile-tab" class="settings-panel panel active">
+        <section id="profile-tab" class="settings-panel panel {% if cur_tab == 'profile-tab' %}active{% endif %}">
           <div class="panel-inner">
             {% set display_name = (current_user['name'] if (current_user and current_user['name']) else (current_user['username'] if current_user else 'Member')) %}
             {% set avatar_letters = display_name[:2]|upper %}
@@ -84,7 +85,7 @@
         </section>
 
         <!-- Security & Password Panel -->
-        <section id="password-tab" class="settings-panel panel">
+        <section id="password-tab" class="settings-panel panel {% if cur_tab == 'password-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>Security &amp; Password</h2>
             <form method="post" action="{{ url_for('change_password') }}" class="stacked-form" id="settings-password-form">
@@ -128,7 +129,7 @@
 
         {% if session.get('is_admin') %}
           <!-- Admin System Settings Panel -->
-          <section id="admin-settings-tab" class="settings-panel panel">
+          <section id="admin-settings-tab" class="settings-panel panel {% if cur_tab == 'admin-settings-tab' %}active{% endif %}">
             <div class="panel-inner">
               <h2>🛡️ System Administration & Controls</h2>
               <div class="stacked-form">
@@ -157,7 +158,7 @@
           </section>
         {% else %}
           <!-- Interface Preferences Panel (Visitors only) -->
-          <section id="preferences-tab" class="settings-panel panel">
+          <section id="preferences-tab" class="settings-panel panel {% if cur_tab == 'preferences-tab' %}active{% endif %}">
             <div class="panel-inner">
               <h2>Interface Preferences</h2>
               <div class="stacked-form">
@@ -170,7 +171,7 @@
                 </label>
                 <label style="margin-top: 14px;">
                   <span>Default View Layout</span>
-                  <select style="max-width: 280px; padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--stroke); color: var(--text);">
+                  <select id="pref-layout-select" onchange="localStorage.setItem('qelivra_default_layout', this.value); if (typeof showToast === 'function') showToast('Layout preference saved!');" style="max-width: 280px; padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--stroke); color: var(--text);">
                     <option value="horizontal">Horizontal List View</option>
                     <option value="grid">Grid View</option>
                   </select>
@@ -180,7 +181,7 @@
           </section>
 
           <!-- Delete Account Panel (Visitors only) -->
-          <section id="delete-tab" class="settings-panel panel">
+          <section id="delete-tab" class="settings-panel panel {% if cur_tab == 'delete-tab' %}active{% endif %}">
             <div class="panel-inner">
               <h2>Delete Account</h2>
               <form method="post" action="{{ url_for('delete_account') }}" class="stacked-form" onsubmit="return confirm('This will permanently delete your account and related data. Continue?');">

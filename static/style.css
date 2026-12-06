@@ -2277,7 +2277,7 @@ body.light-theme .lv-navbar {
   }
 }
 
-@media (max-width: 1060px) {
+@media (max-width: 1180px) {
   .lv-navbar-inner,
   .lv-nav-left,
   .lv-nav-right,
@@ -2286,6 +2286,7 @@ body.light-theme .lv-navbar {
   }
   .lv-nav-left {
     flex-shrink: 1;
+    min-width: 0;
   }
 }
 

@@ -193,6 +193,8 @@ def check_otp_challenge(local_db_path, secret_key, purpose, channel, target, sub
     expected_hash = _hash_otp_code(secret_key, purpose, norm_target, code)
     store = _resolve_session_store(session_store)
     sess_key = f"{purpose}:{norm_target}"
+    tokens = dict(store.get("_otp_tokens") or {}) if store is not None else {}
+    session_entry = tokens.get(sess_key)
 
     conn = get_local_conn(local_db_path)
     try:
@@ -201,7 +203,10 @@ def check_otp_challenge(local_db_path, secret_key, purpose, channel, target, sub
             "SELECT * FROM otp_challenges WHERE purpose = ? AND channel = 'email' AND target = ? AND consumed = 0 ORDER BY id DESC LIMIT 1",
             (purpose, norm_target),
         ).fetchone()
-        if row:
+        # In serverless multi-instance setups (e.g. Vercel), a Resend on Lambda B updates the
+        # signed session cookie before Lambda A sees it; prefer the signed session entry if
+        # SQLite still holds an older unconsumed hash.
+        if row and (not session_entry or hmac.compare_digest(row["code_hash"], str(session_entry.get("h") or ""))):
             if row["expires_at"] < now:
                 with conn:
                     conn.execute("UPDATE otp_challenges SET consumed = 1 WHERE id = ?", (row["id"],))
@@ -222,40 +227,40 @@ def check_otp_challenge(local_db_path, secret_key, purpose, channel, target, sub
                 with conn:
                     conn.execute("UPDATE otp_challenges SET consumed = 1 WHERE id = ?", (row["id"],))
                 if store is not None and "_otp_tokens" in store:
-                    tokens = dict(store.get("_otp_tokens") or {})
                     tokens.pop(sess_key, None)
                     store["_otp_tokens"] = tokens
             return True, None
+        if row and session_entry:
+            with conn:
+                conn.execute("UPDATE otp_challenges SET consumed = 1 WHERE id = ?", (row["id"],))
     finally:
         conn.close()
 
     # Cross-instance serverless fallback: verify HMAC challenge from Flask signed session cookie
-    if store is not None:
-        tokens = dict(store.get("_otp_tokens") or {})
-        entry = tokens.get(sess_key)
-        if entry:
-            if float(entry.get("exp") or 0) < now:
+    if store is not None and session_entry:
+        entry = session_entry
+        if float(entry.get("exp") or 0) < now:
+            tokens.pop(sess_key, None)
+            store["_otp_tokens"] = tokens
+            return False, "Your email OTP has expired. Please request a new code."
+        if int(entry.get("att") or 0) >= OTP_MAX_ATTEMPTS:
+            tokens.pop(sess_key, None)
+            store["_otp_tokens"] = tokens
+            return False, "Too many incorrect email OTP attempts. Please request a new code."
+        if not hmac.compare_digest(str(entry.get("h") or ""), expected_hash):
+            att = int(entry.get("att") or 0) + 1
+            if att >= OTP_MAX_ATTEMPTS:
                 tokens.pop(sess_key, None)
-                store["_otp_tokens"] = tokens
-                return False, "Your email OTP has expired. Please request a new code."
-            if int(entry.get("att") or 0) >= OTP_MAX_ATTEMPTS:
-                tokens.pop(sess_key, None)
-                store["_otp_tokens"] = tokens
-                return False, "Too many incorrect email OTP attempts. Please request a new code."
-            if not hmac.compare_digest(str(entry.get("h") or ""), expected_hash):
-                att = int(entry.get("att") or 0) + 1
-                if att >= OTP_MAX_ATTEMPTS:
-                    tokens.pop(sess_key, None)
-                else:
-                    entry = dict(entry)
-                    entry["att"] = att
-                    tokens[sess_key] = entry
-                store["_otp_tokens"] = tokens
-                return False, "Incorrect email OTP."
-            if consume:
-                tokens.pop(sess_key, None)
-                store["_otp_tokens"] = tokens
-            return True, None
+            else:
+                entry = dict(entry)
+                entry["att"] = att
+                tokens[sess_key] = entry
+            store["_otp_tokens"] = tokens
+            return False, "Incorrect email OTP."
+        if consume:
+            tokens.pop(sess_key, None)
+            store["_otp_tokens"] = tokens
+        return True, None
 
     return False, "No active email OTP found. Please request a new OTP."
 

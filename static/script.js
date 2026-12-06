@@ -465,6 +465,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (noticeEl) noticeEl.style.display = 'none';
   }
 
+  const prefLayoutSelect = document.getElementById('pref-layout-select');
+  if (prefLayoutSelect) {
+    const savedLayout = localStorage.getItem('qelivra_default_layout');
+    if (savedLayout === 'horizontal' || savedLayout === 'grid') {
+      prefLayoutSelect.value = savedLayout;
+    }
+  }
+
   document.querySelectorAll('select[data-subcategory-for]').forEach((subSel) => {
     const catSel = document.getElementById(subSel.dataset.subcategoryFor);
     filterSubcategorySelect(subSel);
@@ -919,7 +927,10 @@ document.addEventListener('DOMContentLoaded', () => {
         contentEl.scrollTop = 0;
       };
       fetch(`/api/book/${bookId}/epub-chapters`)
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
         .then((data) => {
           chapters = data.chapters || [];
           if (!chapters.length) {
@@ -949,7 +960,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (fileFormat === 'txt') {
       const txtEl = document.getElementById('txt-reader-content');
       fetch(`/preview/${bookId}`)
-        .then((r) => r.text())
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.text();
+        })
         .then((txt) => { if (txtEl) txtEl.textContent = txt; })
         .catch(() => { if (txtEl) txtEl.textContent = 'Could not load text file.'; });
     }
@@ -1000,7 +1014,10 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       fetch(`/api/book/${bookId}/comic-pages`)
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
         .then((data) => {
           pages = data.pages || [];
           renderComic();

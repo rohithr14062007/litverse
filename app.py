@@ -1713,6 +1713,9 @@ def register():
     if get_user_by_username(username):
         flash("This username is already taken.", "error")
         return redirect(url_for("home", section="auth"))
+    if get_user_by_username(email):
+        flash("An account with that email already exists.", "error")
+        return redirect(url_for("home", section="auth"))
 
     if not supabase:
         flash("Database error. Please try again later.", "error")
@@ -1736,12 +1739,17 @@ def register():
 
     lv_otp.consume_otp_challenges(LOCAL_DB_PATH, [("signup", "email", email)])
     user = get_user_by_username(username)
+    if not user:
+        flash("Account created. Please sign in to continue.", "success")
+        return redirect(url_for("home", section="auth"))
     session.clear()
+    session.permanent = True
     session["user_id"] = user["id"]
     session["username"] = user["username"]
     session["role"] = get_user_role(user)
     session["logged_in"] = True
     session["is_admin"] = bool(user.get("is_admin"))
+    session["is_creator"] = bool(user.get("is_creator"))
     session["email_verified"] = True
     flash("Email verified! Registration successful. Welcome to Qelivra.", "success")
     return redirect(url_for("discover_page"))
@@ -1760,11 +1768,19 @@ def settings_page():
         flash("Please log in to access your settings.", "error")
         return redirect(url_for("home"))
 
+    valid_tabs = {"profile-tab", "password-tab", "preferences-tab", "delete-tab", "admin-settings-tab"}
+    active_tab = request.args.get("tab", "profile-tab").strip()
+    if active_tab not in valid_tabs:
+        active_tab = "profile-tab"
+    if active_tab == "admin-settings-tab" and not session.get("is_admin"):
+        active_tab = "profile-tab"
+
     return render_template(
         "settings.html",
         current_user=get_user_by_id(session.get("user_id")),
         logged_in=True,
         owner_logged=bool(session.get("is_admin")),
+        active_tab=active_tab,
     )
 
 
@@ -1775,16 +1791,19 @@ def update_profile():
         return redirect(url_for("home"))
 
     name = request.form.get("name", "").strip()
-    email = request.form.get("email", "").strip()
+    email = lv_otp.normalize_email(request.form.get("email", ""))
     phone = request.form.get("phone", "").strip()
 
     if not name or not email:
         flash("Name and email are required.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="profile-tab"))
+    if not lv_otp.is_valid_email(email):
+        flash("Please enter a valid email address.", "error")
+        return redirect(url_for("settings_page", tab="profile-tab"))
 
     if not supabase:
         flash("Database error.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="profile-tab"))
 
     try:
         supabase.table("users").update({
@@ -1797,7 +1816,7 @@ def update_profile():
     except Exception as e:
         flash(f"Error updating profile: {e}", "error")
 
-    return redirect(url_for("settings_page"))
+    return redirect(url_for("settings_page", tab="profile-tab"))
 
 
 @app.route("/settings/change-password", methods=["POST"])
@@ -1813,35 +1832,35 @@ def change_password():
 
     if not new_password or not confirm_password:
         flash("Please fill in your new password and confirmation.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="password-tab"))
 
     if new_password != confirm_password:
         flash("New password and confirmation password do not match.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="password-tab"))
 
     if len(new_password) < 6:
         flash("New password must be at least 6 characters long.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="password-tab"))
 
     user = get_user_by_id(session["user_id"])
     if not user:
         flash("Account not found.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="password-tab"))
 
     if current_password and not check_password_hash(user["password_hash"], current_password):
         flash("Your current password is incorrect.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="password-tab"))
 
     ok_otp, err_otp = lv_otp.check_otp_challenge(
         LOCAL_DB_PATH, app.config["SECRET_KEY"], "settings_password", "email", user.get("email"), otp_code, consume=True
     )
     if not ok_otp:
         flash(err_otp, "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="password-tab"))
 
     if not supabase:
         flash("Database error.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="password-tab"))
 
     try:
         supabase.table("users").update({
@@ -1853,7 +1872,7 @@ def change_password():
     except Exception as e:
         flash(f"Error changing password: {e}", "error")
 
-    return redirect(url_for("settings_page"))
+    return redirect(url_for("settings_page", tab="password-tab"))
 
 
 def is_admin_user(user):
@@ -1978,15 +1997,15 @@ def delete_account():
     user = get_user_by_id(session["user_id"])
     if not user or not check_password_hash(user["password_hash"], password):
         flash("Your password is required to delete your account.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="delete-tab"))
 
     if not confirm_delete:
         flash("Please confirm that you want to permanently delete your account.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="delete-tab"))
 
     if not supabase:
         flash("Database error.", "error")
-        return redirect(url_for("settings_page"))
+        return redirect(url_for("settings_page", tab="delete-tab"))
     
     user_id = session["user_id"]
     

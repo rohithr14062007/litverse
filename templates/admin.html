@@ -148,7 +148,7 @@
         </section>
 
         <!-- Upload Book -->
-        <section id="upload-tab" class="admin-panel">
+        <section id="upload-tab" class="admin-panel {% if cur_tab == 'upload-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>Upload New Publication</h2>
             <form method="post" action="{{ url_for('upload_file') }}" enctype="multipart/form-data" class="stacked-form">
@@ -226,7 +226,7 @@
         </section>
 
         <!-- Content Moderation & Reports -->
-        <section id="moderation-tab" class="admin-panel">
+        <section id="moderation-tab" class="admin-panel {% if cur_tab == 'moderation-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>Pending Creator Publications ({{ pending_books|length }})</h2>
             {% if pending_books %}
@@ -306,7 +306,7 @@
         </section>
 
         <!-- Creator Applications -->
-        <section id="creators-tab" class="admin-panel">
+        <section id="creators-tab" class="admin-panel {% if cur_tab == 'creators-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>Creator Verification Applications</h2>
             {% if creator_applications %}
@@ -360,7 +360,7 @@
         </section>
 
         <!-- Categories & Subcategories -->
-        <section id="categories-tab" class="admin-panel">
+        <section id="categories-tab" class="admin-panel {% if cur_tab == 'categories-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>Categories &amp; Subcategories</h2>
             <div class="lv-two-col" style="margin-bottom: 22px;">
@@ -425,7 +425,7 @@
         </section>
 
         <!-- Languages -->
-        <section id="languages-tab" class="admin-panel">
+        <section id="languages-tab" class="admin-panel {% if cur_tab == 'languages-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>Languages &amp; Statistics</h2>
             {% if language_stats %}
@@ -473,7 +473,7 @@
         </section>
 
         <!-- Book Requests -->
-        <section id="requests-tab" class="admin-panel">
+        <section id="requests-tab" class="admin-panel {% if cur_tab == 'requests-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>Book Requests ({{ book_requests|length }})</h2>
             {% if book_requests %}
@@ -505,7 +505,7 @@
         </section>
 
         <!-- Notice Board -->
-        <section id="notices-tab" class="admin-panel">
+        <section id="notices-tab" class="admin-panel {% if cur_tab == 'notices-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>Library Notice Board</h2>
             <form method="post" action="{{ url_for('admin_create_announcement') }}" class="stacked-form" style="margin-bottom: 24px;">
@@ -588,7 +588,7 @@
         </section>
 
         <!-- Visitor Passes -->
-        <section id="students-tab" class="admin-panel">
+        <section id="students-tab" class="admin-panel {% if cur_tab == 'students-tab' %}active{% endif %}">
           <div class="panel-inner">
             <div class="section-header">
               <h2>Digital Library Passes</h2>
@@ -616,7 +616,7 @@
         </section>
 
         <!-- Reviews -->
-        <section id="reviews-tab" class="admin-panel">
+        <section id="reviews-tab" class="admin-panel {% if cur_tab == 'reviews-tab' %}active{% endif %}">
           <div class="panel-inner">
             <h2>User Reviews ({{ all_reviews|length }})</h2>
             {% if all_reviews %}

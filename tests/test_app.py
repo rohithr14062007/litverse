@@ -661,17 +661,26 @@ class QelivraAppTests(unittest.TestCase):
         self.assertIn(b'data-logged-in="true"', logged.data)
         self.assertEqual(self.client.get("/discover").status_code, 200)
 
-        # 6. Vercel serverless cross-instance resilience: verify OTP works even if /tmp SQLite is cleared between send & verify
+        # 6. Vercel serverless cross-instance resilience: verify OTP works even if /tmp SQLite is cleared OR another instance still holds an older unconsumed code
         self.client.get("/logout")
         csrf4 = self._extract_csrf(self.client.get("/?section=auth").data)
-        s_res = self.client.post(
+        s_res1 = self.client.post(
             "/api/otp/send",
             json={"purpose": "signup", "email": "verceluser@example.org"},
             headers={"X-CSRF-Token": csrf4},
         )
-        self.assertEqual(s_res.status_code, 200)
-        v_code = s_res.get_json()["email"]["preview_code"]
+        self.assertEqual(s_res1.status_code, 200)
+        db_instance_a = qelivra_app.LOCAL_DB_PATH
         qelivra_app.LOCAL_DB_PATH = os.path.join(self.tmp_dir.name, "fresh_lambda_instance.db")
+        s_res2 = self.client.post(
+            "/api/otp/send",
+            json={"purpose": "signup", "email": "verceluser@example.org"},
+            headers={"X-CSRF-Token": csrf4},
+        )
+        self.assertEqual(s_res2.status_code, 200)
+        v_code = s_res2.get_json()["email"]["preview_code"]
+        # Route verify back to Instance A which still has s_res1's unconsumed hash
+        qelivra_app.LOCAL_DB_PATH = db_instance_a
         v_reg = self.client.post(
             "/register",
             data={

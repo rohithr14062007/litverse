@@ -1,7 +1,7 @@
-const CACHE_NAME = 'qelivra-v27';
+const CACHE_NAME = 'qelivra-v28';
 const ASSETS_TO_CACHE = [
-  '/static/style.css?v=38',
-  '/static/script.js?v=38',
+  '/static/style.css?v=39',
+  '/static/script.js?v=39',
   '/static/manifest.json',
   '/static/icon-192.png',
   '/static/icon-512.png'
