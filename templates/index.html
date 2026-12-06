@@ -84,23 +84,55 @@
 
               <div id="auth-sub-signup" class="auth-sub-panel" style="display: none;">
                 <div class="auth-box-header">
+                  <span class="lv-auth-global-pill">🌐 Global Reader Network • 15+ Languages</span>
                   <h2>Create Your Qelivra Account</h2>
-                  <p class="auth-box-subtitle">Access global literature, personal shelves, Reader Studio &amp; Creator Hub</p>
+                  <p class="auth-box-subtitle">Join readers, researchers, and independent creators worldwide</p>
                 </div>
                 <form method="post" action="{{ url_for('register') }}" class="stacked-form" id="signup-main-form">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                  <label><span>Full Name *</span><input type="text" name="name" placeholder="Enter full name" required /></label>
-                  <label><span>Email *</span><input type="email" name="email" id="signup-email-input" placeholder="you@example.com" required /></label>
-                  <label><span>Username *</span><input type="text" name="username" placeholder="Choose a username" required /></label>
-                  <label><span>Phone Number (Optional)</span><input type="tel" name="phone" id="signup-phone-input" pattern="[+\d\s()-]{7,20}" placeholder="+91 98765 43210" /></label>
-                  <label>
-                    <span>Account Type</span>
-                    <select name="role">
-                      <option value="student">Student / Researcher</option>
-                      <option value="other">General Reader / Creator</option>
-                    </select>
-                  </label>
-                  <label><span>Password *</span><input type="password" name="password" placeholder="Create password (min. 6 chars)" minlength="6" required /></label>
+                  <div class="details-grid">
+                    <label><span>Full Name *</span><input type="text" name="name" placeholder="e.g. Elena Rostova" required /></label>
+                    <label><span>Username *</span><input type="text" name="username" placeholder="Choose a unique handle" required /></label>
+                    <label><span>Email Address *</span><input type="email" name="email" id="signup-email-input" placeholder="you@domain.com" required /></label>
+                    <label>
+                      <span>Country / Region</span>
+                      <select name="country" id="signup-country-select">
+                        <option value="">Select country / region</option>
+                        {% for c in world_countries %}
+                          <option value="{{ c }}">{{ c }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Preferred Language</span>
+                      <select name="preferred_ui_lang" id="signup-lang-select">
+                        {% for ul in ui_languages %}
+                          <option value="{{ ul['code'] }}" {% if ui_lang == ul['code'] %}selected{% endif %}>{{ ul['native_name'] }} ({{ ul['name'] }})</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Account Role</span>
+                      <select name="role">
+                        <option value="student">Student / Academic Researcher</option>
+                        <option value="other">Educator / General Reader / Creator</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="details-grid">
+                    <label>
+                      <span>International Phone (Optional)</span>
+                      <div class="lv-phone-combo">
+                        <select name="phone_code" aria-label="Country dial code">
+                          {% for code, label in intl_dial_codes %}
+                            <option value="{{ code }}">{{ label }}</option>
+                          {% endfor %}
+                        </select>
+                        <input type="tel" name="phone" id="signup-phone-input" pattern="[+\d\s()-]{6,20}" placeholder="555 234 5678" />
+                      </div>
+                    </label>
+                    <label><span>Password *</span><input type="password" name="password" placeholder="Min. 6 characters" minlength="6" required /></label>
+                  </div>
 
                   <div class="lv-otp-card">
                     <div class="lv-otp-card-head">
@@ -108,7 +140,7 @@
                         <span class="lv-otp-card-icon">✉️</span>
                         <div>
                           <strong>Verify your email *</strong>
-                          <small>Enter the 6-digit code sent to your inbox</small>
+                          <small>We&apos;ll send a 6-digit verification code to your inbox</small>
                         </div>
                       </div>
                       <button type="button" class="lv-otp-send-btn" onclick="sendSignupOtps(this)">Send code</button>
@@ -121,7 +153,10 @@
                     {% include '_otp_digits.html' %}
                   </div>
 
-                  <button type="submit" class="primary-button">Create Account</button>
+                  <button type="submit" class="primary-button">Create Global Account</button>
+                  <p class="lv-auth-consent">
+                    By signing up, you agree to Qelivra&apos;s <a href="{{ url_for('terms_page') }}">Terms of Use</a> and <a href="{{ url_for('privacy_page') }}">Privacy Policy</a>.
+                  </p>
                 </form>
                 <p class="auth-switch-text">
                   Already registered? <button type="button" class="text-link-btn" onclick="switchAuthSubTab('login')">Login here</button>
@@ -624,46 +659,100 @@
 
           <section id="entry" class="panel {% if default_section == 'entry' %}active{% endif %}">
             <div class="panel-inner">
+              <div class="lv-intl-pass-hero">
+                <div>
+                  <span class="lv-eyebrow">🌐 WORLDWIDE DIGITAL LIBRARY CREDENTIAL</span>
+                  <h2 style="margin: 6px 0 6px;">Qelivra Global Patron Pass</h2>
+                  <p class="meta" style="margin: 0; max-width: 640px;">
+                    Register once for a standardized international library pass supporting academic institutions, researchers, and multilingual readers worldwide.
+                  </p>
+                </div>
+                <div class="lv-pass-pillars">
+                  <span class="lv-pass-pillar">🌐 Multi-Region Recognition</span>
+                  <span class="lv-pass-pillar">🪪 Verifiable Patron ID</span>
+                  <span class="lv-pass-pillar">🖨️ Print-Ready Card</span>
+                </div>
+              </div>
+
               {% if current_user %}
                 {% set v_name = current_user['name'] or current_user['username'] %}
+                {% set pass_no = student_entry['student_no'] if student_entry else '784912' %}
+                {% set pass_inst = (student_entry['institution_name'] if student_entry else '') or 'Qelivra Global Network' %}
+                {% set pass_phone = (student_entry['phone1'] if student_entry else '') or (current_user['phone'] or '—') %}
+                {% set pass_country = (student_entry['nationality'] if student_entry and student_entry.get('nationality') else 'Global') %}
+                {% set pass_tier = 'Global Student Patron' if current_user['role'] == 'student' else 'Global Digital Patron' %}
                 <div class="profile-summary-banner" style="margin-bottom: 24px;">
                   <div class="profile-avatar-circle">{{ v_name[:2]|upper }}</div>
                   <div class="profile-summary-meta">
                     <div class="profile-summary-title-row">
-                      <h2 style="margin: 0;">{{ v_name }}</h2>
-                      <span class="role-badge user">{{ '🎓 Verified Student' if current_user['role'] == 'student' else '🪪 Library Member' }}</span>
+                      <h3 style="margin: 0;">{{ v_name }}</h3>
+                      <span class="role-badge user">{{ '🎓 ' ~ pass_tier }}</span>
+                      {% if student_entry %}
+                        <span class="lv-pass-id-pill">ID: QL-{{ pass_no }}</span>
+                      {% endif %}
                     </div>
-                    <p class="profile-summary-sub">@{{ current_user['username'] }} • {{ current_user['email'] }}</p>
+                    <p class="profile-summary-sub">
+                      @{{ current_user['username'] }} • {{ current_user['email'] }} • 🌍 {{ pass_country }}
+                    </p>
                   </div>
                   <div class="button-row" style="margin-left: auto;">
                     <a href="{{ url_for('settings_page') }}" class="secondary-button small">⚙️ Settings</a>
-                    <button type="button" class="primary-button small" onclick="openIdCardModal('{{ v_name }}', '{{ student_entry['student_no'] if student_entry else '784912' }}', '{{ (student_entry['institution_name'] if student_entry else '') or 'Qelivra Digital Library' }}', '{{ (student_entry['phone1'] if student_entry else '') or (current_user['phone'] or '—') }}')">🪪 View Digital Pass</button>
+                    <button
+                      type="button"
+                      class="primary-button small"
+                      data-name="{{ v_name }}"
+                      data-no="{{ pass_no }}"
+                      data-inst="{{ pass_inst }}"
+                      data-phone="{{ pass_phone }}"
+                      data-country="{{ pass_country }}"
+                      data-tier="{{ pass_tier }}"
+                      onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone, this.dataset.country, this.dataset.tier)"
+                    >🪪 View Digital Pass</button>
                   </div>
                 </div>
               {% endif %}
 
-              <h2>Digital Library Pass Registration</h2>
               <form method="post" action="{{ url_for('submit_details') }}" class="stacked-form" id="visitor-pass-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 <div class="details-section">
-                  <h3>Personal &amp; Institutional Details</h3>
+                  <h3>1. Patron &amp; Institutional Identity</h3>
                   <div class="details-grid">
-                    <label><span>Name *</span><input type="text" name="name" value="{{ current_user['name'] if current_user else '' }}" required /></label>
-                    <label><span>Email *</span><input type="email" name="email" id="visitor-email-input" value="{{ current_user['email'] if current_user else '' }}" required /></label>
-                    <label><span>Institution / Organization *</span><input type="text" name="institution_name" placeholder="School / University / Organization" required /></label>
-                    <label><span>Country / Nationality</span><input type="text" name="nationality" placeholder="e.g. United States, India, Japan" /></label>
-                    <label><span>Date of Birth</span><input type="date" name="date_of_birth" /></label>
-                    <label><span>National / Student ID (Optional)</span><input type="text" name="aadhaar_number" placeholder="Optional" /></label>
+                    <label><span>Full Name *</span><input type="text" name="name" value="{{ (student_entry['name'] if student_entry else '') or (current_user['name'] if current_user else '') }}" placeholder="Legal or preferred full name" required /></label>
+                    <label><span>Verified Email Address *</span><input type="email" name="email" id="visitor-email-input" value="{{ (student_entry['email'] if student_entry else '') or (current_user['email'] if current_user else '') }}" placeholder="you@domain.com" required /></label>
+                    <label>
+                      <span>Country / Region *</span>
+                      {% set cur_country = (student_entry['nationality'] if student_entry else '') %}
+                      <select name="nationality" id="visitor-country-select" required>
+                        <option value="" disabled {% if not cur_country %}selected{% endif %}>Select your country or region</option>
+                        {% for c in world_countries %}
+                          <option value="{{ c }}" {% if cur_country == c %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label><span>Institution / Organization *</span><input type="text" name="institution_name" value="{{ student_entry['institution_name'] if student_entry else '' }}" placeholder="University, School, Library, or Independent" required /></label>
+                    <label><span>Date of Birth (Optional)</span><input type="date" name="date_of_birth" value="{{ student_entry['date_of_birth'] if student_entry else '' }}" /></label>
+                    <label><span>Student / Academic / National ID (Optional)</span><input type="text" name="aadhaar_number" value="{{ student_entry['aadhaar_number'] if student_entry else '' }}" placeholder="University ID, ORCID, or National/Passport ID" /></label>
                   </div>
                 </div>
+
                 <div class="details-section">
-                  <h3>Contact &amp; Mailing Details</h3>
+                  <h3>2. International Contact &amp; Mailing Address</h3>
                   <div class="details-grid">
-                    <label><span>Primary Phone *</span><input type="tel" name="phone1" id="visitor-phone-input" value="{{ current_user['phone'] if current_user and current_user.get('phone') else '' }}" pattern="[+\d\s()-]{7,20}" placeholder="+91 98765 43210" required /></label>
-                    <label><span>Secondary Phone (Optional)</span><input type="tel" name="phone2" pattern="[+\d\s()-]{7,20}" /></label>
-                    <label><span>Postal / ZIP Code</span><input type="text" name="pincode" placeholder="Postal / ZIP Code" /></label>
+                    <label>
+                      <span>Primary Phone (International) *</span>
+                      <div class="lv-phone-combo">
+                        <select name="phone_code" aria-label="Country dial code">
+                          {% for code, label in intl_dial_codes %}
+                            <option value="{{ code }}">{{ label }}</option>
+                          {% endfor %}
+                        </select>
+                        <input type="tel" name="phone1" id="visitor-phone-input" value="{{ (student_entry['phone1'] if student_entry else '') or (current_user['phone'] if current_user and current_user.get('phone') else '') }}" pattern="[+\d\s()-]{6,20}" placeholder="555 234 5678" required />
+                      </div>
+                    </label>
+                    <label><span>Secondary / Emergency Phone (Optional)</span><input type="tel" name="phone2" value="{{ student_entry['phone2'] if student_entry else '' }}" pattern="[+\d\s()-]{6,20}" placeholder="+1 555 000 0000" /></label>
+                    <label><span>Postal / ZIP Code</span><input type="text" name="pincode" value="{{ student_entry['pincode'] if student_entry else '' }}" placeholder="e.g. 10001, SW1A 1AA, 600001" /></label>
                   </div>
-                  <label style="margin-top: 12px;"><span>Full Address *</span><textarea name="address" rows="3" required placeholder="Street, city, state/province, country..."></textarea></label>
+                  <label style="margin-top: 12px;"><span>Street Address, City &amp; State / Province *</span><textarea name="address" rows="3" required placeholder="Street address, apartment/suite, city, state/province...">{{ student_entry['address'] if student_entry else '' }}</textarea></label>
                 </div>
 
                 <div class="lv-otp-card">
@@ -671,8 +760,8 @@
                     <div class="lv-otp-card-title">
                       <span class="lv-otp-card-icon">✉️</span>
                       <div>
-                        <strong>Verify Visitor Email *</strong>
-                        <small>Confirm your email with the 6-digit verification code</small>
+                        <strong>Verify Patron Email *</strong>
+                        <small>Confirm your email with the 6-digit global verification code</small>
                       </div>
                     </div>
                     <button type="button" class="lv-otp-send-btn" onclick="sendVisitorPassOtps(this)">Send code</button>
@@ -685,7 +774,7 @@
                   {% include '_otp_digits.html' %}
                 </div>
 
-                <button type="submit" class="primary-button">Verify &amp; Generate Visitor Pass</button>
+                <button type="submit" class="primary-button">Verify &amp; Issue Global Library Pass</button>
               </form>
             </div>
           </section>

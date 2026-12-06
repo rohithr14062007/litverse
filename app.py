@@ -29,8 +29,10 @@ from qelivra_catalog import (
     BOOK_TYPES,
     BRAND_NAME,
     BRAND_TAGLINE,
+    INTL_DIAL_CODES,
     READABLE_FORMATS,
     UI_LANGUAGES,
+    WORLD_COUNTRIES,
     build_homepage_shelves,
     compute_recommendations,
     detect_file_format,
@@ -244,6 +246,8 @@ def inject_global_template_vars():
         "unread_notifications_count": unread_count,
         "is_creator": bool(session.get("is_creator") or session.get("is_admin")),
         "global_languages": lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True),
+        "world_countries": WORLD_COUNTRIES,
+        "intl_dial_codes": INTL_DIAL_CODES,
         "book_types_list": BOOK_TYPES,
         "current_year": datetime.now(timezone.utc).year,
     }
@@ -1125,6 +1129,7 @@ def get_student_entries():
                 "email": entry.get("email"),
                 "phone": entry.get("phone1") or user_data.get("phone", ""),
                 "institution": entry.get("institution_name"),
+                "nationality": entry.get("nationality") or "Global",
                 "student_id": entry.get("student_no"),
                 "role": user_data.get("role", "student"),
             }
@@ -1691,8 +1696,13 @@ def register():
     name = request.form.get("name", "").strip()
     email = lv_otp.normalize_email(request.form.get("email", ""))
     username = request.form.get("username", "").strip()
-    phone = request.form.get("phone", "").strip()
+    phone_code = request.form.get("phone_code", "").strip()
+    phone_raw = request.form.get("phone", "").strip()
+    phone = f"{phone_code} {phone_raw}".strip() if (phone_raw and phone_code and not phone_raw.startswith("+")) else phone_raw
     role = request.form.get("role", "student").strip().lower()
+    preferred_ui_lang = request.form.get("preferred_ui_lang", "en").strip().lower()
+    if preferred_ui_lang not in {u["code"] for u in UI_LANGUAGES}:
+        preferred_ui_lang = "en"
     password = request.form.get("password", "").strip()
     email_otp = request.form.get("email_otp", "").strip()
 
@@ -1729,6 +1739,7 @@ def register():
             "password_hash": generate_password_hash(password),
             "role": role,
             "phone": phone or None,
+            "preferred_ui_lang": preferred_ui_lang,
         }).execute()
     except Exception as e:
         if "duplicate" in str(e).lower():
@@ -1751,6 +1762,7 @@ def register():
     session["is_admin"] = bool(user.get("is_admin"))
     session["is_creator"] = bool(user.get("is_creator"))
     session["email_verified"] = True
+    session["ui_lang"] = user.get("preferred_ui_lang") or preferred_ui_lang
     flash("Email verified! Registration successful. Welcome to Qelivra.", "success")
     return redirect(url_for("discover_page"))
 
@@ -2026,18 +2038,20 @@ def submit_details():
         return redirect(url_for("home"))
 
     name = request.form.get("name", "").strip()
-    email = request.form.get("email", "").strip()
+    email = lv_otp.normalize_email(request.form.get("email", ""))
     date_of_birth = request.form.get("date_of_birth", "").strip()
     fathers_name = request.form.get("fathers_name", "").strip()
     mothers_name = request.form.get("mothers_name", "").strip()
-    phone1 = request.form.get("phone1", "").strip()
+    phone_code = request.form.get("phone_code", "").strip()
+    phone1_raw = request.form.get("phone1", "").strip()
+    phone1 = f"{phone_code} {phone1_raw}".strip() if (phone1_raw and phone_code and not phone1_raw.startswith("+")) else phone1_raw
     phone2 = request.form.get("phone2", "").strip()
     emergency_contact = request.form.get("emergency_contact", "").strip()
     address = request.form.get("address", "").strip()
     pincode = request.form.get("pincode", "").strip()
     institution_name = request.form.get("institution_name", "").strip()
     blood_group = request.form.get("blood_group", "").strip()
-    nationality = request.form.get("nationality", "").strip()
+    nationality = request.form.get("nationality", "").strip() or "Global"
     aadhaar_number = request.form.get("aadhaar_number", "").strip()
     religion = request.form.get("religion", "").strip()
     parent_occupation = request.form.get("parent_occupation", "").strip()

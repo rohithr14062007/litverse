@@ -4059,3 +4059,130 @@ body.light-theme .lv-otp-status {
     align-items: stretch;
   }
 }
+
+/* ==========================================
+   INTERNATIONAL SIGNUP & GLOBAL PATRON PASS
+   ========================================== */
+.lv-auth-shell {
+  transition: max-width 0.2s ease;
+}
+
+.lv-auth-shell.is-signup {
+  max-width: 680px;
+}
+
+.lv-auth-global-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  background: rgba(155, 123, 255, 0.12);
+  border: 1px solid rgba(155, 123, 255, 0.3);
+}
+
+.lv-auth-consent {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.lv-auth-consent a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.lv-auth-consent a:hover {
+  text-decoration: underline;
+}
+
+.lv-phone-combo {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.lv-phone-combo select {
+  flex: 0 0 132px;
+  min-width: 118px;
+}
+
+.lv-phone-combo input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lv-intl-pass-hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 20px 22px;
+  margin-bottom: 22px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(155, 123, 255, 0.1) 0%, rgba(197, 164, 109, 0.08) 100%);
+  border: 1px solid rgba(155, 123, 255, 0.25);
+}
+
+.lv-pass-pillars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lv-pass-pillar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--stroke);
+}
+
+.lv-pass-id-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #C5A46D;
+  background: rgba(197, 164, 109, 0.14);
+  border: 1px solid rgba(197, 164, 109, 0.35);
+}
+
+.id-card-mrz {
+  margin-bottom: 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: rgba(245, 240, 232, 0.72);
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .lv-phone-combo {
+    flex-direction: column;
+  }
+  .lv-phone-combo select {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+}

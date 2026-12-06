@@ -23,6 +23,52 @@ DEFAULT_LANGUAGES = [
 RTL_LANGUAGE_NAMES = {lang["name"].lower() for lang in DEFAULT_LANGUAGES if lang["is_rtl"]}
 RTL_LANGUAGE_CODES = {lang["code"].lower() for lang in DEFAULT_LANGUAGES if lang["is_rtl"]}
 
+WORLD_COUNTRIES = [
+    "Argentina", "Australia", "Austria", "Bangladesh", "Belgium", "Brazil",
+    "Canada", "Chile", "China", "Colombia", "Czech Republic", "Denmark",
+    "Egypt", "Finland", "France", "Germany", "Ghana", "Greece",
+    "Hong Kong SAR", "India", "Indonesia", "Ireland", "Israel", "Italy",
+    "Japan", "Kenya", "Malaysia", "Mexico", "Morocco", "Nepal",
+    "Netherlands", "New Zealand", "Nigeria", "Norway", "Pakistan", "Peru",
+    "Philippines", "Poland", "Portugal", "Qatar", "Saudi Arabia", "Singapore",
+    "South Africa", "South Korea", "Spain", "Sri Lanka", "Sweden", "Switzerland",
+    "Taiwan", "Thailand", "Turkey", "United Arab Emirates", "United Kingdom",
+    "United States", "Vietnam", "Other Country / Region",
+]
+
+INTL_DIAL_CODES = [
+    ("+1", "+1 (US/CA)"),
+    ("+44", "+44 (UK)"),
+    ("+91", "+91 (IN)"),
+    ("+61", "+61 (AU)"),
+    ("+81", "+81 (JP)"),
+    ("+82", "+82 (KR)"),
+    ("+65", "+65 (SG)"),
+    ("+49", "+49 (DE)"),
+    ("+33", "+33 (FR)"),
+    ("+34", "+34 (ES)"),
+    ("+39", "+39 (IT)"),
+    ("+31", "+31 (NL)"),
+    ("+41", "+41 (CH)"),
+    ("+46", "+46 (SE)"),
+    ("+971", "+971 (UAE)"),
+    ("+966", "+966 (SA)"),
+    ("+86", "+86 (CN)"),
+    ("+60", "+60 (MY)"),
+    ("+62", "+62 (ID)"),
+    ("+63", "+63 (PH)"),
+    ("+66", "+66 (TH)"),
+    ("+84", "+84 (VN)"),
+    ("+55", "+55 (BR)"),
+    ("+52", "+52 (MX)"),
+    ("+27", "+27 (ZA)"),
+    ("+234", "+234 (NG)"),
+    ("+254", "+254 (KE)"),
+    ("+20", "+20 (EG)"),
+    ("+880", "+880 (BD)"),
+    ("+94", "+94 (LK)"),
+]
+
 CATEGORY_TAXONOMY = [
     {
         "name": "Academic",

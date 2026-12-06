@@ -597,15 +597,16 @@
             {% if student_entries %}
               <div class="table-wrap">
                 <table class="student-table">
-                  <thead><tr><th>Name</th><th>Email</th><th>Institution</th><th>Pass ID</th><th>Action</th></tr></thead>
+                  <thead><tr><th>Name</th><th>Email</th><th>Region</th><th>Institution</th><th>Patron ID</th><th>Action</th></tr></thead>
                   <tbody>
                     {% for entry in student_entries %}
                       <tr>
                         <td>{{ entry['name'] }}</td>
                         <td>{{ entry['email'] }}</td>
+                        <td>{{ entry.get('nationality') or 'Global' }}</td>
                         <td>{{ entry['institution'] or '—' }}</td>
-                        <td>#{{ entry['student_id'] or '—' }}</td>
-                        <td><button type="button" class="ghost-button small" data-name="{{ entry['name'] }}" data-no="{{ entry['student_id'] }}" data-inst="{{ entry['institution'] }}" data-phone="{{ entry['phone'] }}" onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone)">View Pass</button></td>
+                        <td>QL-{{ entry['student_id'] or '—' }}</td>
+                        <td><button type="button" class="ghost-button small" data-name="{{ entry['name'] }}" data-no="{{ entry['student_id'] }}" data-inst="{{ entry['institution'] }}" data-phone="{{ entry['phone'] }}" data-country="{{ entry.get('nationality') or 'Global' }}" onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone, this.dataset.country)">View Pass</button></td>
                       </tr>
                     {% endfor %}
                   </tbody>

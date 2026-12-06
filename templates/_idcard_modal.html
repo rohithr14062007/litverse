@@ -1,8 +1,8 @@
-    <!-- Standard Digital Library Visitor / Member ID Card Modal -->
+    <!-- International Digital Library Patron Card Modal -->
     <div id="idcard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" onclick="if (event.target === this) closeIdCardModal()">
       <div class="modal-box idcard-modal-box">
         <div class="modal-header">
-          <h3>🪪 Digital Library Visitor Pass</h3>
+          <h3>🪪 Global Digital Library Pass</h3>
           <button type="button" class="modal-close" onclick="closeIdCardModal()">&times;</button>
         </div>
         <div class="modal-body idcard-modal-body">
@@ -11,23 +11,25 @@
               <div class="id-card-logo">QL</div>
               <div>
                 <h4>QELIVRA</h4>
-                <p>OFFICIAL DIGITAL LIBRARY MEMBER PASS</p>
+                <p>INTERNATIONAL DIGITAL LIBRARY NETWORK</p>
               </div>
-              <span class="id-pass-verified">VERIFIED</span>
+              <span class="id-pass-verified">GLOBAL PATRON</span>
             </div>
             <div class="id-card-body">
               <div class="id-photo-placeholder" id="card-avatar-initials">QL</div>
               <div class="id-card-details">
-                <p class="id-name" id="card-student-name">Visitor Name</p>
-                <p class="id-no-badge">Member ID: <strong id="card-student-no">000000</strong></p>
-                <p><strong>Institution:</strong> <span id="card-institution">Qelivra Digital Library</span></p>
+                <p class="id-name" id="card-student-name">Patron Name</p>
+                <p class="id-no-badge">Patron ID: <strong id="card-student-no">QL-000000</strong></p>
+                <p><strong>Region:</strong> <span id="card-country">Global</span></p>
+                <p><strong>Institution:</strong> <span id="card-institution">Qelivra Global Network</span></p>
                 <p><strong>Contact:</strong> <span id="card-phone">—</span></p>
-                <p><strong>Access Tier:</strong> <span class="tag-status">Standard Digital Access</span></p>
+                <p><strong>Access Tier:</strong> <span class="tag-status" id="card-tier">Worldwide Digital Access</span></p>
               </div>
             </div>
             <div class="id-card-footer">
+              <div class="id-card-mrz" id="card-mrz-line" aria-hidden="true">P&lt;QLV&lt;&lt;PATRON&lt;&lt;QELIVRA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;000000</div>
               <div class="id-barcode-bars" aria-hidden="true"></div>
-              <p>Authorized Digital Pass • Valid {{ current_year }}–{{ current_year + 1 }} • Qelivra</p>
+              <p>Worldwide Digital Access • Valid {{ current_year }}–{{ current_year + 1 }} • Qelivra</p>
             </div>
           </div>
           <div class="idcard-actions">

@@ -15,8 +15,10 @@ function switchAuthSubTab(mode) {
   const signupTab = document.getElementById('auth-tab-signup');
   const loginSub = document.getElementById('auth-sub-login');
   const signupSub = document.getElementById('auth-sub-signup');
+  const authShell = document.querySelector('.lv-auth-shell');
 
   if (mode === 'signup') {
+    if (authShell) authShell.classList.add('is-signup');
     if (loginTab) loginTab.classList.remove('active');
     if (signupTab) signupTab.classList.add('active');
     if (loginSub) {
@@ -28,6 +30,7 @@ function switchAuthSubTab(mode) {
       signupSub.classList.add('active');
     }
   } else {
+    if (authShell) authShell.classList.remove('is-signup');
     if (loginTab) loginTab.classList.add('active');
     if (signupTab) signupTab.classList.remove('active');
     if (loginSub) {
@@ -1122,25 +1125,45 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// Digital Visitor ID Card Modal functions
-function openIdCardModal(name, no, inst, phone) {
+// Digital Patron ID Card Modal functions
+function openIdCardModal(name, no, inst, phone, country, tier) {
   const modal = document.getElementById('idcard-modal');
   if (!modal) return;
 
-  if (name) {
-    document.getElementById('card-student-name').textContent = name;
-    const avatarEl = document.getElementById('card-avatar-initials');
-    if (avatarEl) {
-      const parts = String(name).trim().split(/\s+/);
-      const initials = parts.length >= 2
-        ? (parts[0][0] + parts[1][0]).toUpperCase()
-        : String(name).trim().slice(0, 2).toUpperCase();
-      avatarEl.textContent = initials || 'QL';
-    }
+  const cleanName = (name || 'Patron').trim();
+  const rawNo = String(no || '784912').replace(/^QL-/i, '').trim() || '784912';
+  const cleanCountry = (country || 'Global').trim() || 'Global';
+  const cleanInst = (inst || 'Qelivra Global Network').trim() || 'Qelivra Global Network';
+  const cleanPhone = (phone || '—').trim() || '—';
+  const cleanTier = (tier || 'Worldwide Digital Access').trim() || 'Worldwide Digital Access';
+
+  const nameEl = document.getElementById('card-student-name');
+  if (nameEl) nameEl.textContent = cleanName;
+  const avatarEl = document.getElementById('card-avatar-initials');
+  if (avatarEl) {
+    const parts = cleanName.split(/\s+/);
+    const initials = parts.length >= 2
+      ? (parts[0][0] + parts[1][0]).toUpperCase()
+      : cleanName.slice(0, 2).toUpperCase();
+    avatarEl.textContent = initials || 'QL';
   }
-  if (no) document.getElementById('card-student-no').textContent = no;
-  if (inst) document.getElementById('card-institution').textContent = inst;
-  if (phone) document.getElementById('card-phone').textContent = phone;
+  const noEl = document.getElementById('card-student-no');
+  if (noEl) noEl.textContent = `QL-${rawNo}`;
+  const countryEl = document.getElementById('card-country');
+  if (countryEl) countryEl.textContent = cleanCountry;
+  const instEl = document.getElementById('card-institution');
+  if (instEl) instEl.textContent = cleanInst;
+  const phoneEl = document.getElementById('card-phone');
+  if (phoneEl) phoneEl.textContent = cleanPhone;
+  const tierEl = document.getElementById('card-tier');
+  if (tierEl) tierEl.textContent = cleanTier;
+
+  const mrzEl = document.getElementById('card-mrz-line');
+  if (mrzEl) {
+    const mrzName = cleanName.toUpperCase().replace(/[^A-Z0-9]+/g, '<').replace(/^<+|<+$/g, '').slice(0, 18) || 'PATRON';
+    const mrzRegion = cleanCountry.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3).padEnd(3, 'X');
+    mrzEl.textContent = `P<QLV${mrzRegion}${mrzName}<<QL${rawNo}`.slice(0, 38).padEnd(38, '<');
+  }
 
   modal.classList.remove('hidden');
 }
