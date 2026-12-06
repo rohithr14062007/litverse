@@ -606,7 +606,7 @@
                         <td>{{ entry.get('nationality') or 'Global' }}</td>
                         <td>{{ entry['institution'] or '—' }}</td>
                         <td>QL-{{ entry['student_id'] or '—' }}</td>
-                        <td><button type="button" class="ghost-button small" data-name="{{ entry['name'] }}" data-no="{{ entry['student_id'] }}" data-inst="{{ entry['institution'] }}" data-phone="{{ entry['phone'] }}" data-country="{{ entry.get('nationality') or 'Global' }}" onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone, this.dataset.country)">View Pass</button></td>
+                        <td><button type="button" class="ghost-button small" data-name="{{ entry['name'] }}" data-no="{{ entry['student_id'] }}" data-inst="{{ entry['institution'] }}" data-phone="{{ entry['phone'] }}" data-country="{{ entry.get('nationality') or 'Global' }}" data-photo="{{ url_for('user_avatar', user_id=entry['user_id']) if entry.get('has_avatar') and entry.get('user_id') else '' }}" data-dept="{{ entry.get('department') or '' }}" onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone, this.dataset.country, 'Worldwide Digital Access', this.dataset.photo, this.dataset.dept)">View Pass</button></td>
                       </tr>
                     {% endfor %}
                   </tbody>

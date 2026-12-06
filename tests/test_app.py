@@ -696,6 +696,46 @@ class QelivraAppTests(unittest.TestCase):
         self.assertEqual(v_reg.status_code, 200)
         self.assertIn(b"Discover Catalog | Qelivra", v_reg.data)
 
+    def test_visitor_profile_and_pass_photo(self):
+        csrf = self._register_and_login_reader(username="photopatron", email="photo@example.org", phone="")
+        prof = self.client.get("/profile")
+        self.assertEqual(prof.status_code, 200)
+        self.assertIn(b"Digital Library Pass", prof.data)
+
+        orig_upload = qelivra_app.UPLOAD_FOLDER
+        qelivra_app.UPLOAD_FOLDER = self.tmp_dir.name
+        try:
+            # Tiny valid 1x1 PNG bytes
+            png_bytes = (
+                b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+                b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc```\x00\x00"
+                b"\x00\x04\x00\x01\xf6\x178U\x00\x00\x00\x00IEND\xaeB`\x82"
+            )
+            up = self.client.post(
+                "/profile/photo",
+                data={
+                    "csrf_token": csrf,
+                    "photo": (io.BytesIO(png_bytes), "avatar.png"),
+                },
+                content_type="multipart/form-data",
+                follow_redirects=True,
+            )
+            self.assertEqual(up.status_code, 200)
+            self.assertIn(b"/user-avatar/", up.data)
+
+            uid = qelivra_app.supabase.db["users"][-1]["id"]
+            av_res = self.client.get(f"/user-avatar/{uid}")
+            self.assertEqual(av_res.status_code, 200)
+            self.assertTrue(av_res.data.startswith(b"\x89PNG"))
+
+            # Verify visitor pass also reflects photo & balanced 2-row grid
+            entry_res = self.client.get("/?section=entry")
+            self.assertEqual(entry_res.status_code, 200)
+            self.assertIn(b"lv-pass-grid-4", entry_res.data)
+            self.assertIn(f"/user-avatar/{uid}".encode("utf-8"), entry_res.data)
+        finally:
+            qelivra_app.UPLOAD_FOLDER = orig_upload
+
 
 if __name__ == "__main__":
     unittest.main()

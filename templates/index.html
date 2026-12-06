@@ -676,13 +676,22 @@
 
               {% if current_user %}
                 {% set v_name = current_user['name'] or current_user['username'] %}
+                {% set has_avatar = current_user.get('avatar_url') %}
+                {% set avatar_src = url_for('user_avatar', user_id=current_user['id'], v=avatar_ver) if has_avatar else '' %}
                 {% set pass_no = student_entry['student_no'] if student_entry else '784912' %}
                 {% set pass_inst = (student_entry['institution_name'] if student_entry else '') or 'Qelivra Global Network' %}
                 {% set pass_phone = (student_entry['phone1'] if student_entry else '') or (current_user['phone'] or '—') %}
                 {% set pass_country = (student_entry['nationality'] if student_entry and student_entry.get('nationality') else 'Global') %}
+                {% set pass_dept = (student_entry['parent_occupation'] if student_entry and student_entry.get('parent_occupation') else '') %}
                 {% set pass_tier = 'Global Student Patron' if current_user['role'] == 'student' else 'Global Digital Patron' %}
                 <div class="profile-summary-banner" style="margin-bottom: 24px;">
-                  <div class="profile-avatar-circle">{{ v_name[:2]|upper }}</div>
+                  <div class="profile-avatar-circle">
+                    {% if has_avatar %}
+                      <img src="{{ avatar_src }}" alt="{{ v_name }}" class="mini-avatar-img" />
+                    {% else %}
+                      {{ v_name[:2]|upper }}
+                    {% endif %}
+                  </div>
                   <div class="profile-summary-meta">
                     <div class="profile-summary-title-row">
                       <h3 style="margin: 0;">{{ v_name }}</h3>
@@ -696,7 +705,8 @@
                     </p>
                   </div>
                   <div class="button-row" style="margin-left: auto;">
-                    <a href="{{ url_for('settings_page') }}" class="secondary-button small">⚙️ Settings</a>
+                    <a href="{{ url_for('profile_page') }}" class="secondary-button small">👤 My Profile</a>
+                    <a href="{{ url_for('settings_page') }}" class="ghost-button small">⚙️ Settings</a>
                     <button
                       type="button"
                       class="primary-button small"
@@ -706,38 +716,51 @@
                       data-phone="{{ pass_phone }}"
                       data-country="{{ pass_country }}"
                       data-tier="{{ pass_tier }}"
-                      onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone, this.dataset.country, this.dataset.tier)"
+                      data-photo="{{ avatar_src }}"
+                      data-dept="{{ pass_dept }}"
+                      onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone, this.dataset.country, this.dataset.tier, this.dataset.photo, this.dataset.dept)"
                     >🪪 View Digital Pass</button>
                   </div>
                 </div>
               {% endif %}
 
-              <form method="post" action="{{ url_for('submit_details') }}" class="stacked-form" id="visitor-pass-form">
+              <form method="post" action="{{ url_for('submit_details') }}" enctype="multipart/form-data" class="stacked-form" id="visitor-pass-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 <div class="details-section">
                   <h3>1. Patron &amp; Institutional Identity</h3>
-                  <div class="details-grid">
-                    <label><span>Full Name *</span><input type="text" name="name" value="{{ (student_entry['name'] if student_entry else '') or (current_user['name'] if current_user else '') }}" placeholder="Legal or preferred full name" required /></label>
+                  <div class="lv-pass-grid-4">
+                    <label><span>Full Legal / Preferred Name *</span><input type="text" name="name" value="{{ (student_entry['name'] if student_entry else '') or (current_user['name'] if current_user else '') }}" placeholder="Full name" required /></label>
                     <label><span>Verified Email Address *</span><input type="email" name="email" id="visitor-email-input" value="{{ (student_entry['email'] if student_entry else '') or (current_user['email'] if current_user else '') }}" placeholder="you@domain.com" required /></label>
                     <label>
                       <span>Country / Region *</span>
                       {% set cur_country = (student_entry['nationality'] if student_entry else '') %}
                       <select name="nationality" id="visitor-country-select" required>
-                        <option value="" disabled {% if not cur_country %}selected{% endif %}>Select your country or region</option>
+                        <option value="" disabled {% if not cur_country %}selected{% endif %}>Select country or region</option>
                         {% for c in world_countries %}
                           <option value="{{ c }}" {% if cur_country == c %}selected{% endif %}>{{ c }}</option>
                         {% endfor %}
                       </select>
                     </label>
-                    <label><span>Institution / Organization *</span><input type="text" name="institution_name" value="{{ student_entry['institution_name'] if student_entry else '' }}" placeholder="University, School, Library, or Independent" required /></label>
                     <label><span>Date of Birth (Optional)</span><input type="date" name="date_of_birth" value="{{ student_entry['date_of_birth'] if student_entry else '' }}" /></label>
-                    <label><span>Student / Academic / National ID (Optional)</span><input type="text" name="aadhaar_number" value="{{ student_entry['aadhaar_number'] if student_entry else '' }}" placeholder="University ID, ORCID, or National/Passport ID" /></label>
+                    <label><span>Institution / Organization *</span><input type="text" name="institution_name" value="{{ student_entry['institution_name'] if student_entry else '' }}" placeholder="University, School, or Org" required /></label>
+                    <label><span>Department / Field of Study</span><input type="text" name="parent_occupation" value="{{ student_entry['parent_occupation'] if student_entry else '' }}" placeholder="e.g. Computer Science, Literature" /></label>
+                    <label><span>Academic / National ID (Optional)</span><input type="text" name="aadhaar_number" value="{{ student_entry['aadhaar_number'] if student_entry else '' }}" placeholder="Student ID, ORCID, or Passport ID" /></label>
+                    <label>
+                      <span>Blood Group (Emergency)</span>
+                      {% set cur_bg = (student_entry['blood_group'] if student_entry else '') %}
+                      <select name="blood_group">
+                        <option value="">Prefer not to disclose</option>
+                        {% for bg in ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] %}
+                          <option value="{{ bg }}" {% if cur_bg == bg %}selected{% endif %}>{{ bg }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
                   </div>
                 </div>
 
                 <div class="details-section">
-                  <h3>2. International Contact &amp; Mailing Address</h3>
-                  <div class="details-grid">
+                  <h3>2. Contact, Photo &amp; Mailing Address</h3>
+                  <div class="lv-pass-grid-4">
                     <label>
                       <span>Primary Phone (International) *</span>
                       <div class="lv-phone-combo">
@@ -749,10 +772,18 @@
                         <input type="tel" name="phone1" id="visitor-phone-input" value="{{ (student_entry['phone1'] if student_entry else '') or (current_user['phone'] if current_user and current_user.get('phone') else '') }}" pattern="[+\d\s()-]{6,20}" placeholder="555 234 5678" required />
                       </div>
                     </label>
-                    <label><span>Secondary / Emergency Phone (Optional)</span><input type="tel" name="phone2" value="{{ student_entry['phone2'] if student_entry else '' }}" pattern="[+\d\s()-]{6,20}" placeholder="+1 555 000 0000" /></label>
+                    <label><span>Secondary Phone (Optional)</span><input type="tel" name="phone2" value="{{ student_entry['phone2'] if student_entry else '' }}" pattern="[+\d\s()-]{6,20}" placeholder="+1 555 000 0000" /></label>
+                    <label><span>Emergency Contact (Optional)</span><input type="text" name="emergency_contact" value="{{ student_entry['emergency_contact'] if student_entry else '' }}" placeholder="Guardian / Advisor name &amp; phone" /></label>
                     <label><span>Postal / ZIP Code</span><input type="text" name="pincode" value="{{ student_entry['pincode'] if student_entry else '' }}" placeholder="e.g. 10001, SW1A 1AA, 600001" /></label>
                   </div>
-                  <label style="margin-top: 12px;"><span>Street Address, City &amp; State / Province *</span><textarea name="address" rows="3" required placeholder="Street address, apartment/suite, city, state/province...">{{ student_entry['address'] if student_entry else '' }}</textarea></label>
+                  <div class="details-grid" style="margin-top: 14px; align-items: start;">
+                    <label><span>Street Address, City &amp; State / Province *</span><textarea name="address" rows="3" required placeholder="Street address, apartment/suite, city, state/province...">{{ student_entry['address'] if student_entry else '' }}</textarea></label>
+                    <label>
+                      <span>Visitor Pass &amp; Profile Photo (Optional)</span>
+                      <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif" />
+                      <small class="meta">{{ 'Current profile photo will be used unless you pick a new file.' if (current_user and current_user.get('avatar_url')) else 'PNG, JPG, or WEBP (max 5 MB). Saved to both your Profile &amp; Visitor Pass.' }}</small>
+                    </label>
+                  </div>
                 </div>
 
                 <div class="lv-otp-card">

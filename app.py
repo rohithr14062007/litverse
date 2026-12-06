@@ -233,6 +233,7 @@ def get_client_ip():
 def inject_global_template_vars():
     ui_lang = session.get("ui_lang") or "en"
     uid = session.get("user_id")
+    cur_user = get_user_by_id(uid) if uid else None
     notifs = lv_svc.get_user_notifications(supabase, LOCAL_DB_PATH, uid, limit=8) if uid else []
     unread_count = sum(1 for n in notifs if not n.get("is_read"))
     return {
@@ -245,6 +246,8 @@ def inject_global_template_vars():
         "user_notifications": notifs,
         "unread_notifications_count": unread_count,
         "is_creator": bool(session.get("is_creator") or session.get("is_admin")),
+        "current_user_has_avatar": bool(cur_user and cur_user.get("avatar_url")),
+        "avatar_ver": session.get("avatar_ver") or 1,
         "global_languages": lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True),
         "world_countries": WORLD_COUNTRIES,
         "intl_dial_codes": INTL_DIAL_CODES,
@@ -1117,21 +1120,24 @@ def get_student_entries():
     if not supabase:
         return []
     try:
-        response = supabase.table("student_entries").select("*, users(username, phone, role)").order("id", desc=True).execute()
+        response = supabase.table("student_entries").select("*, users(username, phone, role, avatar_url)").order("id", desc=True).execute()
         
         entries = []
         for entry in response.data or []:
             user_data = entry.get("users", {}) if isinstance(entry.get("users"), dict) else {}
             entry_item = {
                 "id": entry.get("id"),
+                "user_id": entry.get("user_id"),
                 "name": entry.get("name"),
                 "username": user_data.get("username", "Unknown"),
                 "email": entry.get("email"),
                 "phone": entry.get("phone1") or user_data.get("phone", ""),
                 "institution": entry.get("institution_name"),
+                "department": entry.get("parent_occupation") or "",
                 "nationality": entry.get("nationality") or "Global",
                 "student_id": entry.get("student_no"),
                 "role": user_data.get("role", "student"),
+                "has_avatar": bool(user_data.get("avatar_url")),
             }
             entries.append(entry_item)
         
@@ -1774,6 +1780,150 @@ def logout():
     return redirect(url_for("home"))
 
 
+def _save_user_avatar(uid, file_storage):
+    """Validate, persist, and register a user's profile / Digital Pass photo."""
+    if not file_storage or not file_storage.filename:
+        return False, None, "Please select an image file (PNG, JPG, WEBP, or GIF)."
+    ext = os.path.splitext(secure_filename(file_storage.filename))[1].lower()
+    if ext not in COVER_EXTENSIONS:
+        return False, None, "Unsupported image format. Please upload PNG, JPG, WEBP, or GIF."
+    raw = file_storage.read()
+    if not raw:
+        return False, None, "Uploaded image file is empty."
+    if len(raw) > 5 * 1024 * 1024:
+        return False, None, "Profile photo must be 5 MB or smaller."
+
+    obj_name = f"user_{uid}_{uuid.uuid4().hex[:8]}{ext}"
+    obj_path = f"avatars/{obj_name}"
+    local_avatar_dir = os.path.join(UPLOAD_FOLDER, "avatars")
+    try:
+        os.makedirs(local_avatar_dir, exist_ok=True)
+        with open(os.path.join(local_avatar_dir, obj_name), "wb") as fp:
+            fp.write(raw)
+    except OSError:
+        pass
+
+    if supabase:
+        try:
+            supabase.storage.from_(STORAGE_BUCKET).upload(
+                obj_path,
+                raw,
+                {"content-type": file_storage.mimetype or "image/png", "upsert": "true"},
+            )
+        except Exception as exc:
+            print(f"Warning: User avatar cloud upload failed: {exc}")
+        try:
+            supabase.table("users").update({"avatar_url": obj_path}).eq("id", uid).execute()
+            invalidate_user_cache(uid)
+        except Exception as exc:
+            return False, None, f"Could not save profile photo: {exc}"
+
+    session["avatar_ver"] = int(time.time())
+    return True, obj_path, None
+
+
+@app.route("/user-avatar/<int:user_id>")
+def user_avatar(user_id):
+    user = get_user_by_id(user_id)
+    path = user.get("avatar_url") if user else None
+    if not path:
+        abort(404)
+    local_rel = os.path.normpath(path).lstrip("\\/")
+    local_path = os.path.join(UPLOAD_FOLDER, local_rel)
+    if os.path.isfile(local_path):
+        with open(local_path, "rb") as fp:
+            local_bytes = fp.read()
+        resp = send_file(io.BytesIO(local_bytes), mimetype=mimetypes.guess_type(path)[0] or "image/png")
+        resp.headers["Cache-Control"] = "public, max-age=300"
+        return resp
+    signed = create_signed_storage_url(path, expires_in=3600)
+    if signed:
+        return redirect(signed)
+    try:
+        data = download_storage_file(path)
+        resp = send_file(io.BytesIO(data), mimetype=mimetypes.guess_type(path)[0] or "image/png")
+        resp.headers["Cache-Control"] = "public, max-age=300"
+        return resp
+    except Exception:
+        abort(404)
+
+
+@app.route("/profile")
+def profile_page():
+    uid = session.get("user_id")
+    if not uid:
+        flash("Please sign in to view your Qelivra profile.", "error")
+        return redirect(url_for("home", section="auth"))
+    user = get_user_by_id(uid)
+    if not user:
+        session.clear()
+        return redirect(url_for("home", section="auth"))
+
+    student_entry = None
+    if supabase:
+        try:
+            se_res = supabase.table("student_entries").select("*").eq("user_id", uid).order("id", desc=True).limit(1).execute()
+            student_entry = se_res.data[0] if se_res.data else None
+        except Exception:
+            student_entry = None
+
+    user_states = get_user_book_states(uid)
+    user_shelves = lv_svc.get_user_shelves(supabase, LOCAL_DB_PATH, uid)
+    user_downloads = get_download_history(uid)
+    bookmarks = user_states.get("bookmarks") or []
+    statuses = user_states.get("statuses") or {}
+    completed_count = sum(1 for v in statuses.values() if v == "completed")
+
+    return render_template(
+        "profile.html",
+        current_user=user,
+        student_entry=student_entry,
+        user_states=user_states,
+        shelves_count=len(user_shelves),
+        downloads_count=len(user_downloads),
+        bookmarks_count=len(bookmarks),
+        completed_count=completed_count,
+        logged_in=True,
+    )
+
+
+@app.route("/profile/photo", methods=["POST"])
+def upload_profile_photo():
+    uid = session.get("user_id")
+    if not uid:
+        flash("Please sign in to update your photo.", "error")
+        return redirect(url_for("home", section="auth"))
+    ok, _path, err = _save_user_avatar(uid, request.files.get("photo"))
+    if ok:
+        flash("Profile & Digital Pass photo updated!", "success")
+    else:
+        flash(err or "Could not upload profile photo.", "error")
+    next_section = request.form.get("next", "").strip()
+    if next_section == "entry":
+        return redirect(url_for("home", section="entry"))
+    return redirect(url_for("profile_page"))
+
+
+@app.route("/profile/remove-photo", methods=["POST"])
+def remove_profile_photo():
+    uid = session.get("user_id")
+    if not uid:
+        return redirect(url_for("home", section="auth"))
+    if supabase:
+        try:
+            user = get_user_by_id(uid)
+            old_path = user.get("avatar_url") if user else None
+            if old_path:
+                remove_storage_file(old_path)
+            supabase.table("users").update({"avatar_url": None}).eq("id", uid).execute()
+            invalidate_user_cache(uid)
+            session.pop("avatar_ver", None)
+            flash("Profile photo removed.", "info")
+        except Exception as exc:
+            flash(f"Could not remove photo: {exc}", "error")
+    return redirect(url_for("profile_page"))
+
+
 @app.route("/settings")
 def settings_page():
     if not session.get("user_id"):
@@ -2076,6 +2226,12 @@ def submit_details():
     student_no = str(random.randint(100000, 999999))
 
     try:
+        avatar_file = request.files.get("avatar")
+        if avatar_file and avatar_file.filename:
+            ok_img, _img_path, err_img = _save_user_avatar(session["user_id"], avatar_file)
+            if not ok_img:
+                flash(err_img or "Could not save uploaded photo, continuing with pass.", "info")
+
         supabase.table("student_entries").insert({
             "user_id": session["user_id"],
             "name": name,

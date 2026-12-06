@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="{{ ui_lang or 'en' }}">
+  <head>
+    {% include '_head_assets.html' %}
+    <title>{{ current_user['name'] or current_user['username'] }} — Profile | Qelivra</title>
+  </head>
+  <body data-logged-in="true">
+    {% include '_nav.html' %}
+    <div class="page-shell">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <main style="max-width: 1120px; margin: 0 auto; width: 100%; display: grid; gap: 24px;">
+        {% set v_name = current_user['name'] or current_user['username'] %}
+        {% set has_photo = current_user and current_user.get('avatar_url') %}
+        {% set avatar_src = url_for('user_avatar', user_id=current_user['id'], v=avatar_ver) if has_photo else '' %}
+        {% set pass_tier = 'Library Administrator' if session.get('is_admin') else ('Global Student Patron' if current_user.get('role') == 'student' else 'Global Digital Patron') %}
+        {% set pass_country = (student_entry.get('nationality') if student_entry and student_entry.get('nationality') else 'Global') %}
+        {% set pass_inst = (student_entry.get('institution_name') if student_entry and student_entry.get('institution_name') else 'Qelivra Global Network') %}
+        {% set pass_phone = (student_entry.get('phone1') if student_entry and student_entry.get('phone1') else '') or (current_user.get('phone') or '—') %}
+        {% set pass_dept = (student_entry.get('parent_occupation') if student_entry and student_entry.get('parent_occupation') else '') %}
+
+        <!-- Visitor Profile Hero + Photo Upload -->
+        <section class="panel active">
+          <div class="panel-inner lv-profile-hero">
+            <div class="lv-profile-hero-left">
+              <div class="lv-profile-avatar-wrap">
+                {% if has_photo %}
+                  <img src="{{ avatar_src }}" alt="{{ v_name }}" class="lv-profile-avatar-img" />
+                {% else %}
+                  <div class="lv-profile-avatar-lg {% if session.get('is_admin') %}admin{% endif %}">{{ v_name[:2]|upper }}</div>
+                {% endif %}
+              </div>
+              <div class="lv-profile-meta">
+                <div class="profile-summary-title-row">
+                  <h1 style="margin: 0; font-size: clamp(1.4rem, 2.4vw, 1.95rem);">{{ v_name }}</h1>
+                  <span class="role-badge {% if session.get('is_admin') %}admin{% else %}user{% endif %}">{{ '🛡️ ' ~ pass_tier if session.get('is_admin') else '🌐 ' ~ pass_tier }}</span>
+                  {% if student_entry %}
+                    <span class="lv-pass-id-pill">Patron ID: QL-{{ student_entry['student_no'] }}</span>
+                  {% endif %}
+                </div>
+                <p class="profile-summary-sub" style="margin: 6px 0 12px;">
+                  @{{ current_user['username'] }} • {{ current_user['email'] }} • 🌍 {{ pass_country }}
+                  {% if current_user.get('created_at') %}
+                    • Joined {{ current_user['created_at'][:10] }}
+                  {% endif %}
+                </p>
+                <div class="lv-photo-controls">
+                  <form method="post" action="{{ url_for('upload_profile_photo') }}" enctype="multipart/form-data" class="lv-photo-upload-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <label class="secondary-button small lv-file-pick-btn">
+                      📷 {{ 'Change Photo' if has_photo else 'Upload Photo' }}
+                      <input type="file" name="photo" accept="image/png,image/jpeg,image/webp,image/gif" onchange="this.form.submit()" hidden />
+                    </label>
+                  </form>
+                  {% if has_photo %}
+                    <form method="post" action="{{ url_for('remove_profile_photo') }}" onsubmit="return confirm('Remove your profile & pass photo?');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <button type="submit" class="ghost-button small">Remove Photo</button>
+                    </form>
+                  {% endif %}
+                  <a href="{{ url_for('settings_page') }}" class="ghost-button small">⚙️ Edit Profile &amp; Security</a>
+                </div>
+                <small class="meta" style="display: block; margin-top: 6px;">Your photo appears across your Qelivra Profile, navigation bar, and Digital Library Pass.</small>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Visitor Stats Strip -->
+        <section class="stats-grid" style="margin: 0;">
+          <div class="stat-card"><span>Saved Books</span><strong>{{ bookmarks_count }}</strong></div>
+          <div class="stat-card"><span>Personal Shelves</span><strong>{{ shelves_count }}</strong></div>
+          <div class="stat-card"><span>Downloads</span><strong>{{ downloads_count }}</strong></div>
+          <div class="stat-card"><span>Completed Reads</span><strong>{{ completed_count }}</strong></div>
+        </section>
+
+        <!-- Profile Details + Live Global Digital Pass Card -->
+        <section class="lv-two-col">
+          <div class="detail-card">
+            <div class="section-header" style="margin-bottom: 14px;">
+              <h2>Patron Details</h2>
+              <a href="{{ url_for('home', section='entry') }}" class="ghost-button small">{{ '✏️ Update Pass' if student_entry else '+ Register Pass' }}</a>
+            </div>
+            <div class="lv-profile-detail-list">
+              <div><span class="detail-label">Full Name</span><strong>{{ (student_entry.get('name') if student_entry else '') or v_name }}</strong></div>
+              <div><span class="detail-label">Email Address</span><strong>{{ current_user['email'] }}</strong></div>
+              <div><span class="detail-label">Country / Region</span><strong>{{ pass_country }}</strong></div>
+              <div><span class="detail-label">Phone Number</span><strong>{{ pass_phone }}</strong></div>
+              <div><span class="detail-label">Institution / Org</span><strong>{{ pass_inst }}</strong></div>
+              <div><span class="detail-label">Department / Affiliation</span><strong>{{ pass_dept or 'General Reader' }}</strong></div>
+              <div><span class="detail-label">Academic / National ID</span><strong>{{ (student_entry.get('aadhaar_number') if student_entry else '') or '—' }}</strong></div>
+              <div><span class="detail-label">Interface Language</span><strong>{{ (current_user.get('preferred_ui_lang') or ui_lang or 'en')|upper }}</strong></div>
+              {% if student_entry and student_entry.get('address') %}
+                <div style="grid-column: 1 / -1;"><span class="detail-label">Mailing Address</span><strong>{{ student_entry['address'] }}{% if student_entry.get('pincode') %} • {{ student_entry['pincode'] }}{% endif %}</strong></div>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="detail-card">
+            <div class="section-header" style="margin-bottom: 14px;">
+              <h2>🪪 Digital Library Pass</h2>
+              {% if student_entry %}
+                <span class="lv-pass-id-pill">ACTIVE</span>
+              {% else %}
+                <span class="meta">Preview</span>
+              {% endif %}
+            </div>
+            <div class="id-card-preview" style="margin-bottom: 14px;">
+              <div class="id-card-header">
+                <div class="id-card-logo">QL</div>
+                <div>
+                  <h4>QELIVRA</h4>
+                  <p>INTERNATIONAL DIGITAL LIBRARY NETWORK</p>
+                </div>
+                <span class="id-pass-verified">GLOBAL PATRON</span>
+              </div>
+              <div class="id-card-body">
+                <div class="id-photo-placeholder">
+                  {% if has_photo %}
+                    <img src="{{ avatar_src }}" alt="{{ v_name }}" class="id-card-photo-img" />
+                  {% else %}
+                    {{ v_name[:2]|upper }}
+                  {% endif %}
+                </div>
+                <div class="id-card-details">
+                  <p class="id-name">{{ v_name }}</p>
+                  <p class="id-no-badge">Patron ID: <strong>QL-{{ student_entry['student_no'] if student_entry else '784912' }}</strong></p>
+                  <p><strong>Region:</strong> {{ pass_country }}</p>
+                  <p><strong>Institution:</strong> {{ pass_inst }}</p>
+                  {% if pass_dept %}<p><strong>Department:</strong> {{ pass_dept }}</p>{% endif %}
+                  <p><strong>Contact:</strong> {{ pass_phone }}</p>
+                </div>
+              </div>
+              <div class="id-card-footer">
+                <div class="id-barcode-bars" aria-hidden="true"></div>
+                <p>Worldwide Digital Access • Valid {{ current_year }}–{{ current_year + 1 }} • Qelivra</p>
+              </div>
+            </div>
+            <div class="button-row">
+              <button
+                type="button"
+                class="primary-button small"
+                data-name="{{ v_name }}"
+                data-no="{{ student_entry['student_no'] if student_entry else '784912' }}"
+                data-inst="{{ pass_inst }}"
+                data-phone="{{ pass_phone }}"
+                data-country="{{ pass_country }}"
+                data-tier="{{ pass_tier }}"
+                data-photo="{{ avatar_src }}"
+                data-dept="{{ pass_dept }}"
+                onclick="openIdCardModal(this.dataset.name, this.dataset.no, this.dataset.inst, this.dataset.phone, this.dataset.country, this.dataset.tier, this.dataset.photo, this.dataset.dept)"
+              >🖨️ Print / Full Card</button>
+              {% if not session.get('is_admin') %}
+                <a href="{{ url_for('home', section='entry') }}" class="secondary-button small">{{ 'Update Pass Info' if student_entry else 'Verify & Issue Official Pass' }}</a>
+              {% endif %}
+            </div>
+          </div>
+        </section>
+      </main>
+      {% include '_footer.html' %}
+    </div>
+    {% include '_idcard_modal.html' %}
+    {% include '_install_modal.html' %}
+  </body>
+</html>

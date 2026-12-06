@@ -37,7 +37,13 @@
             {% set display_name = (current_user['name'] if (current_user and current_user['name']) else (current_user['username'] if current_user else 'Member')) %}
             {% set avatar_letters = display_name[:2]|upper %}
             <div class="profile-summary-banner {% if session.get('is_admin') %}is-admin{% endif %}">
-              <div class="profile-avatar-circle {% if session.get('is_admin') %}admin{% endif %}">{{ avatar_letters }}</div>
+              <div class="profile-avatar-circle {% if session.get('is_admin') %}admin{% endif %}">
+                {% if current_user and current_user.get('avatar_url') %}
+                  <img src="{{ url_for('user_avatar', user_id=current_user['id'], v=avatar_ver) }}" alt="{{ display_name }}" class="mini-avatar-img" />
+                {% else %}
+                  {{ avatar_letters }}
+                {% endif %}
+              </div>
               <div class="profile-summary-meta">
                 <div class="profile-summary-title-row">
                   <h2 style="margin: 0;">{{ display_name }}</h2>
