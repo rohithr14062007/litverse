@@ -2,7 +2,7 @@
   <div class="lv-navbar-inner">
     <div class="lv-nav-left">
       <a href="{{ url_for('admin_dashboard') if session.get('is_admin') else (url_for('discover_page') if session.get('user_id') else url_for('home')) }}" class="lv-brand" aria-label="Qelivra">
-        <span class="lv-brand-emblem">QL</span>
+        <span class="lv-brand-emblem"><img src="{{ url_for('static', filename='qelivra-mark.png', v='43') }}" alt="Qelivra" class="lv-brand-logo-img" /></span>
         <span class="lv-brand-text">
           <strong>Qelivra</strong>
           <small>{{ brand_tagline }}</small>

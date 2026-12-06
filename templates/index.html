@@ -6,7 +6,7 @@
     <meta property="og:title" content="Qelivra | One World. Millions of Stories." />
     <meta property="og:description" content="Discover, read, and publish books, textbooks, manga, and stories across 15+ world languages." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="{{ url_for('static', filename='icon-512.png', _external=True) }}" />
+    <meta property="og:image" content="{{ url_for('static', filename='qelivra-logo.jpg', _external=True) }}" />
     <title>Qelivra — One World. Millions of Stories.</title>
   </head>
   <body class="{% if logged_in %}logged-in{% endif %} {% if owner_logged %}owner-logged{% endif %}"
@@ -37,6 +37,7 @@
 
               <div id="auth-sub-login" class="auth-sub-panel active">
                 <div class="auth-box-header">
+                  <img src="{{ url_for('static', filename='qelivra-mark.png', v='43') }}" alt="Qelivra" class="lv-auth-logo-mark" />
                   <h2>Welcome Back to Qelivra</h2>
                   <p class="auth-box-subtitle">Sign in to read online, sync shelves, and publish stories</p>
                 </div>
@@ -84,6 +85,7 @@
 
               <div id="auth-sub-signup" class="auth-sub-panel" style="display: none;">
                 <div class="auth-box-header">
+                  <img src="{{ url_for('static', filename='qelivra-mark.png', v='43') }}" alt="Qelivra" class="lv-auth-logo-mark" />
                   <span class="lv-auth-global-pill">🌐 Global Reader Network • 15+ Languages</span>
                   <h2>Create Your Qelivra Account</h2>
                   <p class="auth-box-subtitle">Join readers, researchers, and independent creators worldwide</p>
