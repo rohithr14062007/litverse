@@ -2087,13 +2087,13 @@ body.light-theme .lv-navbar {
 }
 
 .lv-navbar-inner {
-  width: min(1480px, calc(100% - 32px));
+  width: min(1520px, calc(100% - 28px));
   margin: 0 auto;
-  padding: 14px 0;
+  padding: 13px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: nowrap;
 }
 
@@ -2101,13 +2101,17 @@ body.light-theme .lv-navbar {
 .lv-nav-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: nowrap;
-  min-width: 0;
+}
+
+.lv-nav-left {
+  flex-shrink: 0;
 }
 
 .lv-nav-right {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .lv-brand {
@@ -2155,16 +2159,16 @@ body.light-theme .lv-navbar {
 .lv-nav-links {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: nowrap;
 }
 
 .lv-nav-item {
-  padding: 9px 13px;
+  padding: 8px 11px;
   border-radius: 10px;
   color: var(--muted);
   text-decoration: none;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 600;
   white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
@@ -2182,16 +2186,19 @@ body.light-theme .lv-navbar {
 
 .lv-search-wrap {
   position: relative;
+  flex: 1 1 150px;
+  max-width: 215px;
+  min-width: 120px;
 }
 
 .lv-search-wrap input {
-  width: clamp(185px, 18vw, 250px);
-  padding: 9px 15px;
+  width: 100%;
+  padding: 8px 13px;
   border-radius: 999px;
   border: 1px solid var(--stroke-strong);
   background: var(--surface-1);
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
 }
 
 .lv-search-suggest {
@@ -2227,22 +2234,28 @@ body.light-theme .lv-navbar {
 }
 
 .lv-ui-lang-form select {
-  padding: 9px 28px 9px 12px;
+  padding: 8px 26px 8px 11px;
   border-radius: 10px;
   background-color: var(--surface-1);
   color: var(--text);
   border: 1px solid var(--stroke-strong);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 600;
 }
 
 .lv-nav-right .ghost-button,
 .lv-nav-right .primary-button,
 .lv-nav-right .profile-pill-link {
-  padding: 9px 15px;
-  font-size: 0.88rem;
+  padding: 8px 12px;
+  font-size: 0.86rem;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.lv-nav-right .profile-pill-link .hide-sm {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lv-nav-toggle {
@@ -2252,24 +2265,27 @@ body.light-theme .lv-navbar {
   min-width: 36px;
 }
 
-@media (max-width: 1260px) {
+@media (max-width: 1320px) {
   .lv-brand-text small {
     display: none;
   }
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .lv-nav-right .hide-sm {
     display: none;
   }
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1060px) {
   .lv-navbar-inner,
   .lv-nav-left,
   .lv-nav-right,
   .lv-nav-links {
     flex-wrap: wrap;
+  }
+  .lv-nav-left {
+    flex-shrink: 1;
   }
 }
 
