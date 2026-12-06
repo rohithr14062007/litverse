@@ -48,22 +48,23 @@
           <div class="stat-card"><span>Open Reports</span><strong>{{ stats['open_reports'] }}</strong></div>
         </section>
 
+        {% set cur_tab = active_tab or 'inventory-tab' %}
         <nav class="admin-tabs" aria-label="Admin sections">
-          <button type="button" class="admin-tab active" data-target="inventory-tab">Books ({{ books|length }})</button>
-          <button type="button" class="admin-tab" data-target="upload-tab">Upload</button>
-          <button type="button" class="admin-tab" data-target="moderation-tab">Moderation ({{ stats['pending_books'] + stats['open_reports'] }})</button>
-          <button type="button" class="admin-tab" data-target="creators-tab">Creators ({{ stats['pending_creator_apps'] }})</button>
-          <button type="button" class="admin-tab" data-target="categories-tab">Categories &amp; Subs</button>
-          <button type="button" class="admin-tab" data-target="languages-tab">Languages ({{ languages|length }})</button>
-          <button type="button" class="admin-tab" data-target="requests-tab">Requests ({{ stats['pending_requests'] }})</button>
-          <button type="button" class="admin-tab" data-target="notices-tab">Notice Board</button>
-          <button type="button" class="admin-tab" data-target="users-tab">Users ({{ users|length }})</button>
-          <button type="button" class="admin-tab" data-target="students-tab">Passes</button>
-          <button type="button" class="admin-tab" data-target="reviews-tab">Reviews</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'inventory-tab' %}active{% endif %}" data-target="inventory-tab">Books ({{ books|length }})</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'upload-tab' %}active{% endif %}" data-target="upload-tab">Upload</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'moderation-tab' %}active{% endif %}" data-target="moderation-tab">Moderation ({{ stats['pending_books'] + stats['open_reports'] }})</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'creators-tab' %}active{% endif %}" data-target="creators-tab">Creators ({{ stats['pending_creator_apps'] }})</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'categories-tab' %}active{% endif %}" data-target="categories-tab">Categories &amp; Subs</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'languages-tab' %}active{% endif %}" data-target="languages-tab">Languages ({{ languages|length }})</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'requests-tab' %}active{% endif %}" data-target="requests-tab">Requests ({{ stats['pending_requests'] }})</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'notices-tab' %}active{% endif %}" data-target="notices-tab">Notice Board</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'users-tab' %}active{% endif %}" data-target="users-tab">Users ({{ users|length }})</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'students-tab' %}active{% endif %}" data-target="students-tab">Passes</button>
+          <button type="button" class="admin-tab {% if cur_tab == 'reviews-tab' %}active{% endif %}" data-target="reviews-tab">Reviews</button>
         </nav>
 
         <!-- Book Inventory -->
-        <section id="inventory-tab" class="admin-panel active">
+        <section id="inventory-tab" class="admin-panel {% if cur_tab == 'inventory-tab' %}active{% endif %}">
           <div class="panel-inner">
             <div class="section-header admin-header">
               <h2>Publication Inventory</h2>
@@ -530,7 +531,7 @@
         </section>
 
         <!-- Users -->
-        <section id="users-tab" class="admin-panel">
+        <section id="users-tab" class="admin-panel {% if cur_tab == 'users-tab' %}active{% endif %}">
           <div class="panel-inner">
             <div class="section-header">
               <h2>Users &amp; Permissions</h2>
@@ -545,9 +546,19 @@
                 <a href="{{ url_for('export_users') }}" class="secondary-button small">📥 Export Users CSV</a>
               </div>
             </div>
-            <div class="admin-list">
+
+            <div class="filter-row" style="margin-bottom: 18px; align-items: stretch;">
+              <input type="search" id="admin-user-search-input" placeholder="🔍 Search users by name, @username, or email..." aria-label="Filter users list" />
+              <form method="post" action="{{ url_for('admin_delete_user_by_account') }}" style="display: flex; gap: 8px; flex: 1;" onsubmit="return confirm('Permanently remove this user account and all its data?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="text" name="account" placeholder="Enter exact username or email to remove..." required style="flex: 1;" />
+                <button type="submit" class="secondary-button small danger" style="white-space: nowrap;">🗑️ Remove User</button>
+              </form>
+            </div>
+
+            <div class="admin-list" id="admin-users-list">
               {% for user in users %}
-                <div class="admin-item compact">
+                <div class="admin-item compact" data-user-search="{{ (user['name'] or '')|lower }} {{ (user['username'] or '')|lower }} {{ (user['email'] or '')|lower }}">
                   <div>
                     <strong>{{ user['name'] or user['username'] }}</strong> (@{{ user['username'] }})
                     <p class="meta">{{ user['email'] }} • {{ 'Admin' if user['is_admin'] else ('Creator' if user.get('is_creator') else user['role']) }}{% if user.get('is_suspended') %} • SUSPENDED{% endif %}</p>
@@ -564,9 +575,9 @@
                         <input type="hidden" name="action" value="toggle_suspend" />
                         <button type="submit" class="ghost-button small">{{ 'Unsuspend' if user.get('is_suspended') else 'Suspend' }}</button>
                       </form>
-                      <form method="post" action="{{ url_for('admin_delete_user', user_id=user['id']) }}" onsubmit="return confirm('Delete user {{ user['username'] }}?');">
+                      <form method="post" action="{{ url_for('admin_delete_user', user_id=user['id']) }}" onsubmit="return confirm('Delete user {{ user['username'] }} and all their data?');">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                        <button type="submit" class="secondary-button small danger">Remove</button>
+                        <button type="submit" class="secondary-button small danger">🗑️ Remove User</button>
                       </form>
                     </div>
                   {% endif %}

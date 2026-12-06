@@ -508,6 +508,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  const adminUserSearch = document.getElementById('admin-user-search-input');
+  if (adminUserSearch) {
+    adminUserSearch.addEventListener('input', () => {
+      const q = adminUserSearch.value.trim().toLowerCase();
+      document.querySelectorAll('#admin-users-list .admin-item').forEach((row) => {
+        const hay = row.dataset.userSearch || '';
+        row.style.display = (!q || hay.includes(q)) ? '' : 'none';
+      });
+    });
+  }
+
   // Hydrate server-synced bookmarks & reading statuses when logged in
   if (document.body.dataset.loggedIn === 'true' && document.body.dataset.userStates) {
     try {

@@ -482,6 +482,26 @@ class LitVerseAppTests(unittest.TestCase):
         )
         self.assertIn(b"Alice Ink", self.client.get("/authors").data)
 
+        # Admin cannot delete own Admin account, can remove a user cleanly in-app and stay on Users tab
+        refuse_admin = self.client.post(
+            "/admin/delete-user-by-account",
+            data={"csrf_token": admin_csrf2, "account": "admin"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Administrator accounts cannot be deleted", refuse_admin.data)
+        self.assertIn(b'<section id="users-tab" class="admin-panel active">', refuse_admin.data)
+
+        del_user = self.client.post(
+            "/admin/delete-user-by-account",
+            data={"csrf_token": admin_csrf2, "account": "alicereader"},
+            follow_redirects=True,
+        )
+        self.assertEqual(del_user.status_code, 200)
+        self.assertIn(b"was permanently removed", del_user.data)
+        self.assertIn(b'<section id="users-tab" class="admin-panel active">', del_user.data)
+        self.assertFalse(any(u.get("username") == "alicereader" for u in litverse_app.supabase.db["users"]))
+        self.assertNotIn(b"Alice Ink", self.client.get("/authors").data)
+
     def test_csrf_and_forgot_password_security(self):
         resp = self.client.post("/login", data={"username": "a", "password": "b"})
         self.assertEqual(resp.status_code, 302)

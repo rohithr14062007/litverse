@@ -1859,7 +1859,7 @@ def is_admin_user(user):
 
 
 def delete_user_by_id(user_id):
-    """Permanently delete a user and all dependent records/files from Supabase."""
+    """Permanently delete a user and all dependent records/files from Supabase and local SQLite fallback."""
     uploaded_books = supabase.table("books").select("id, filename").eq("uploaded_by", user_id).execute()
     uploaded_book_ids = [book["id"] for book in uploaded_books.data or []]
 
@@ -1867,6 +1867,13 @@ def delete_user_by_id(user_id):
         for book_id in uploaded_book_ids:
             supabase.table("reviews").delete().eq("book_id", book_id).execute()
             supabase.table("download_history").delete().eq("book_id", book_id).execute()
+            for b_tbl in ("user_book_states", "book_comments", "shelf_books", "reading_history", "reading_bookmarks", "reading_notes"):
+                if not is_remote_table_missing(supabase, b_tbl):
+                    try:
+                        supabase.table(b_tbl).delete().eq("book_id", book_id).execute()
+                    except Exception as exc:
+                        if is_missing_table_error(exc):
+                            mark_remote_table_missing(supabase, b_tbl)
 
         for book in uploaded_books.data or []:
             file_path = os.path.join(UPLOAD_FOLDER, book["filename"])
@@ -1882,12 +1889,71 @@ def delete_user_by_id(user_id):
     supabase.table("reviews").delete().eq("user_id", user_id).execute()
     supabase.table("download_history").delete().eq("user_id", user_id).execute()
     supabase.table("student_entries").delete().eq("user_id", user_id).execute()
-    for tbl in ("book_requests", "user_book_states"):
+    if not is_remote_table_missing(supabase, "user_shelves"):
         try:
-            supabase.table(tbl).delete().eq("user_id", user_id).execute()
-        except Exception:
-            pass
+            shelves = supabase.table("user_shelves").select("id").eq("user_id", user_id).execute().data or []
+            for sh in shelves:
+                supabase.table("shelf_books").delete().eq("shelf_id", sh["id"]).execute()
+        except Exception as exc:
+            if is_missing_table_error(exc):
+                mark_remote_table_missing(supabase, "user_shelves")
+    for tbl in (
+        "book_requests",
+        "user_book_states",
+        "user_shelves",
+        "creator_profiles",
+        "creator_applications",
+        "book_comments",
+        "author_follows",
+        "content_reports",
+        "notifications",
+        "reading_history",
+        "reading_bookmarks",
+        "reading_notes",
+    ):
+        if not is_remote_table_missing(supabase, tbl):
+            try:
+                supabase.table(tbl).delete().eq("user_id", user_id).execute()
+            except Exception as exc:
+                if is_missing_table_error(exc):
+                    mark_remote_table_missing(supabase, tbl)
     supabase.table("users").delete().eq("id", user_id).execute()
+
+    # Clean local SQLite fallback rows for this user & any uploaded books
+    conn = None
+    try:
+        conn = _get_local_conn()
+        with conn:
+            for bid in uploaded_book_ids:
+                for b_tbl in ("author_bios", "user_book_states", "book_comments", "shelf_books", "reading_history", "reading_bookmarks", "reading_notes", "book_extended_meta"):
+                    try:
+                        conn.execute(f"DELETE FROM {b_tbl} WHERE book_id = ?", (bid,))
+                    except sqlite3.OperationalError:
+                        pass
+            conn.execute("DELETE FROM shelf_books WHERE shelf_id IN (SELECT id FROM user_shelves WHERE user_id = ?)", (user_id,))
+            for u_tbl in (
+                "book_requests",
+                "user_book_states",
+                "user_shelves",
+                "creator_profiles",
+                "creator_applications",
+                "book_comments",
+                "author_follows",
+                "content_reports",
+                "notifications",
+                "reading_history",
+                "reading_bookmarks",
+                "reading_notes",
+            ):
+                try:
+                    conn.execute(f"DELETE FROM {u_tbl} WHERE user_id = ?", (user_id,))
+                except sqlite3.OperationalError:
+                    pass
+    finally:
+        if conn:
+            conn.close()
+
+    lv_svc.invalidate_service_cache("creator_profiles")
     invalidate_user_cache(user_id)
 
 
@@ -2295,8 +2361,9 @@ def admin_dashboard():
         lang_counts[lg] = lang_counts.get(lg, 0) + 1
     language_stats = sorted(lang_counts.items(), key=lambda x: -x[1])
 
+    all_users = get_users()
     stats = {
-        "total_users": len(get_users()),
+        "total_users": len(all_users),
         "total_books": len(all_books),
         "total_categories": len(get_categories()),
         "total_creators": len(creator_profiles),
@@ -2311,18 +2378,31 @@ def admin_dashboard():
     needs_schema_migration = False
     if supabase:
         for check_tbl in ("subcategories", "creator_applications", "content_reports"):
+            if is_remote_table_missing(supabase, check_tbl):
+                needs_schema_migration = True
+                break
             try:
                 supabase.table(check_tbl).select("id").limit(1).execute()
             except Exception as exc:
                 if is_missing_table_or_col_error(exc):
+                    mark_remote_table_missing(supabase, check_tbl)
                     needs_schema_migration = True
                     break
+
+    valid_tabs = {
+        "inventory-tab", "upload-tab", "moderation-tab", "creators-tab",
+        "categories-tab", "languages-tab", "requests-tab", "notices-tab",
+        "users-tab", "students-tab", "reviews-tab",
+    }
+    active_tab = request.args.get("tab", "inventory-tab").strip()
+    if active_tab not in valid_tabs:
+        active_tab = "inventory-tab"
 
     return render_template(
         "admin.html",
         books=all_books,
         pending_books=pending_books,
-        users=get_users(),
+        users=all_users,
         student_entries=get_student_entries(),
         current_user=get_user_by_id(session.get("user_id")),
         categories=get_categories(),
@@ -2339,6 +2419,7 @@ def admin_dashboard():
         book_requests=book_requests,
         announcements=announcements,
         needs_schema_migration=needs_schema_migration,
+        active_tab=active_tab,
     )
 
 
@@ -2390,7 +2471,7 @@ def admin_delete_user(user_id):
         return redirect(url_for("home"))
     if not supabase:
         flash("Database error.", "error")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_dashboard", tab="users-tab"))
     try:
         user = get_user_by_id(user_id)
         if not user:
@@ -2402,7 +2483,33 @@ def admin_delete_user(user_id):
             flash(f"User '{user.get('username')}' was removed.", "success")
     except Exception as e:
         flash(f"Error deleting user: {e}", "error")
-    return redirect(url_for("admin_dashboard"))
+    return redirect(url_for("admin_dashboard", tab="users-tab"))
+
+
+@app.route("/admin/delete-user-by-account", methods=["POST"])
+def admin_delete_user_by_account():
+    if not session.get("is_admin"):
+        flash("Unauthorized", "error")
+        return redirect(url_for("home"))
+    if not supabase:
+        flash("Database error.", "error")
+        return redirect(url_for("admin_dashboard", tab="users-tab"))
+    identifier = request.form.get("account", "").strip()
+    if not identifier:
+        flash("Please enter a username or email to remove.", "error")
+        return redirect(url_for("admin_dashboard", tab="users-tab"))
+    try:
+        user = get_user_by_username(identifier)
+        if not user:
+            flash(f"No user found matching '{identifier}'.", "error")
+        elif is_admin_user(user):
+            flash("Administrator accounts cannot be deleted.", "error")
+        else:
+            delete_user_by_id(user["id"])
+            flash(f"User '@{user.get('username')}' ({user.get('email')}) was permanently removed.", "success")
+    except Exception as e:
+        flash(f"Error removing user: {e}", "error")
+    return redirect(url_for("admin_dashboard", tab="users-tab"))
 
 
 @app.route("/admin/remove-other-users", methods=["POST"])
@@ -2412,7 +2519,7 @@ def admin_remove_other_users():
         return redirect(url_for("home"))
     if not supabase:
         flash("Database error.", "error")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_dashboard", tab="users-tab"))
     try:
         users = get_users()
         removed_count = 0
@@ -2426,7 +2533,7 @@ def admin_remove_other_users():
             flash(f"Removed {removed_count} non-admin user(s). Only Admin remains.", "success")
     except Exception as e:
         flash(f"Error removing non-admin users: {e}", "error")
-    return redirect(url_for("admin_dashboard"))
+    return redirect(url_for("admin_dashboard", tab="users-tab"))
 
 
 @app.route("/download/<int:book_id>")
@@ -3979,7 +4086,7 @@ def admin_user_control(user_id):
     user = get_user_by_id(user_id)
     if not user or is_admin_user(user):
         flash("Cannot modify this user.", "error")
-        return redirect(url_for("admin_dashboard"))
+        return redirect(url_for("admin_dashboard", tab="users-tab"))
     try:
         if action == "toggle_suspend":
             supabase.table("users").update({"is_suspended": not bool(user.get("is_suspended"))}).eq("id", user_id).execute()
@@ -3994,7 +4101,7 @@ def admin_user_control(user_id):
             flash(f"Updated creator permission for @{user.get('username')}.", "success")
     except Exception as exc:
         flash(f"Could not update user (ensure SQL migration was run): {exc}", "error")
-    return redirect(url_for("admin_dashboard"))
+    return redirect(url_for("admin_dashboard", tab="users-tab"))
 
 
 @app.route("/privacy")
