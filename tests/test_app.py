@@ -519,6 +519,7 @@ class QelivraAppTests(unittest.TestCase):
                 "name": "Bob Tester",
                 "email": "bob@example.org",
                 "username": "bobtester",
+                "phone": "+1 555 234 5678",
                 "password": "password123",
                 "email_otp": "000000",
             },
@@ -532,6 +533,19 @@ class QelivraAppTests(unittest.TestCase):
             json={"purpose": "signup", "email": "bob@example.org"},
             headers={"X-CSRF-Token": csrf},
         )
+        missing_phone = self.client.post(
+            "/register",
+            data={
+                "csrf_token": csrf,
+                "name": "Bob Tester",
+                "email": "bob@example.org",
+                "username": "bobtester",
+                "password": "password123",
+                "email_otp": "000000",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"mobile number", missing_phone.data)
         wrong_reg = self.client.post(
             "/register",
             data={
@@ -539,6 +553,7 @@ class QelivraAppTests(unittest.TestCase):
                 "name": "Bob Tester",
                 "email": "bob@example.org",
                 "username": "bobtester",
+                "phone": "+1 555 234 5678",
                 "password": "password123",
                 "email_otp": "000000",
             },
@@ -562,7 +577,7 @@ class QelivraAppTests(unittest.TestCase):
                 os.environ["SMTP_HOST"] = orig_host
 
         # 2. Valid Signup Email OTP + Visitor Digital Pass Email OTP
-        csrf = self._register_and_login_reader(username="bobtester", email="bob@example.org", phone="")
+        csrf = self._register_and_login_reader(username="bobtester", email="bob@example.org", phone="+1 555 234 5678")
         bad_pass = self.client.post(
             "/submit-details",
             data={
@@ -688,6 +703,7 @@ class QelivraAppTests(unittest.TestCase):
                 "name": "Vercel User",
                 "email": "verceluser@example.org",
                 "username": "verceluser",
+                "phone": "+1 555 234 5678",
                 "password": "vercelpass123",
                 "email_otp": v_code,
             },
@@ -697,7 +713,7 @@ class QelivraAppTests(unittest.TestCase):
         self.assertIn(b"Discover Catalog | Qelivra", v_reg.data)
 
     def test_visitor_profile_and_pass_photo(self):
-        csrf = self._register_and_login_reader(username="photopatron", email="photo@example.org", phone="")
+        csrf = self._register_and_login_reader(username="photopatron", email="photo@example.org", phone="+1 555 234 5678")
         prof = self.client.get("/profile")
         self.assertEqual(prof.status_code, 200)
         self.assertIn(b"Digital Library Pass", prof.data)

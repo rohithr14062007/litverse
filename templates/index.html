@@ -104,35 +104,25 @@
                       </select>
                     </label>
                     <label>
-                      <span>Preferred Language</span>
-                      <select name="preferred_ui_lang" id="signup-lang-select">
-                        {% for ul in ui_languages %}
-                          <option value="{{ ul['code'] }}" {% if ui_lang == ul['code'] %}selected{% endif %}>{{ ul['native_name'] }} ({{ ul['name'] }})</option>
-                        {% endfor %}
-                      </select>
-                    </label>
-                    <label>
                       <span>Account Role</span>
                       <select name="role">
                         <option value="student">Student / Academic Researcher</option>
                         <option value="other">Educator / General Reader / Creator</option>
                       </select>
                     </label>
-                  </div>
-                  <div class="details-grid">
-                    <label>
-                      <span>International Phone (Optional)</span>
-                      <div class="lv-phone-combo">
-                        <select name="phone_code" aria-label="Country dial code">
-                          {% for code, label in intl_dial_codes %}
-                            <option value="{{ code }}">{{ label }}</option>
-                          {% endfor %}
-                        </select>
-                        <input type="tel" name="phone" id="signup-phone-input" pattern="[+\d\s()-]{6,20}" placeholder="555 234 5678" />
-                      </div>
-                    </label>
                     <label><span>Password *</span><input type="password" name="password" placeholder="Min. 6 characters" minlength="6" required /></label>
                   </div>
+                  <label>
+                    <span>Mobile Number *</span>
+                    <div class="lv-phone-combo">
+                      <select name="phone_code" aria-label="Country dial code">
+                        {% for code, label in intl_dial_codes %}
+                          <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                      </select>
+                      <input type="tel" name="phone" id="signup-phone-input" pattern="[+\d\s()-]{6,20}" placeholder="555 234 5678" required />
+                    </div>
+                  </label>
 
                   <div class="lv-otp-card">
                     <div class="lv-otp-card-head">

@@ -1708,14 +1708,15 @@ def register():
     phone_raw = request.form.get("phone", "").strip()
     phone = f"{phone_code} {phone_raw}".strip() if (phone_raw and phone_code and not phone_raw.startswith("+")) else phone_raw
     role = request.form.get("role", "student").strip().lower()
-    preferred_ui_lang = request.form.get("preferred_ui_lang", "en").strip().lower()
+    preferred_ui_lang = request.form.get("preferred_ui_lang") or session.get("ui_lang") or "en"
+    preferred_ui_lang = str(preferred_ui_lang).strip().lower()
     if preferred_ui_lang not in {u["code"] for u in UI_LANGUAGES}:
         preferred_ui_lang = "en"
     password = request.form.get("password", "").strip()
     email_otp = request.form.get("email_otp", "").strip()
 
-    if not all([name, email, username, password]):
-        flash("Please fill in name, email, username, and password.", "error")
+    if not all([name, email, username, phone_raw, password]):
+        flash("Please fill in name, email, username, mobile number, and password.", "error")
         return redirect(url_for("home", section="auth"))
 
     ok_e, err_e = lv_otp.check_otp_challenge(
