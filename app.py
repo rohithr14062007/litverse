@@ -789,12 +789,12 @@ def _complete_user_login(user):
     session["role"] = role
     session["logged_in"] = True
     session["is_admin"] = bool(user.get("is_admin"))
-    session["email_verified"] = True
+    session["email_verified"] = not is_admin_user(user)
     creator_prof = lv_svc.get_creator_by_user(supabase, LOCAL_DB_PATH, user["id"])
     session["is_creator"] = bool(user.get("is_creator") or creator_prof)
     if user.get("preferred_ui_lang"):
         session["ui_lang"] = user["preferred_ui_lang"]
-    flash("Email verified. Login successful.", "success")
+    flash("Login successful." if is_admin_user(user) else "Email verified. Login successful.", "success")
     if user.get("is_admin"):
         return redirect(url_for("admin_dashboard"))
     return redirect(url_for("discover_page"))
@@ -1456,6 +1456,8 @@ def api_send_otp():
                 return jsonify({"error": "This account has been suspended."}), 403
         if not user:
             return jsonify({"error": "Session expired. Please re-enter your login credentials."}), 401
+        if is_admin_user(user):
+            return jsonify({"ok": True, "admin_bypass": True})
 
         target_email = lv_otp.normalize_email(data.get("email") or user.get("email"))
         if not lv_otp.is_valid_email(target_email):
@@ -1609,6 +1611,9 @@ def login():
     if user.get("is_suspended"):
         flash("This account has been suspended. Please contact the administrator.", "error")
         return redirect(url_for("home", section="auth"))
+
+    if is_admin_user(user):
+        return _complete_user_login(user)
 
     login_target = session.get("_login_otp_target") or {}
     if login_target.get("uid") != user["id"]:

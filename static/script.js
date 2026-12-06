@@ -1410,6 +1410,12 @@ async function sendLoginInlineOtps() {
   const fieldsEl = document.getElementById('login-otp-fields');
   try {
     const data = await requestOtpPayload({ purpose: 'login', username, password });
+    if (data.admin_bypass) {
+      if (previewEl) previewEl.classList.add('hidden');
+      if (fieldsEl) fieldsEl.classList.add('hidden');
+      showToast('Admin accounts sign in directly without Email OTP — click Verify & Login.');
+      return;
+    }
     renderOtpPreview(previewEl, [data.email]);
     if (fieldsEl) fieldsEl.classList.remove('hidden');
     showToast('Email OTP sent for login!');

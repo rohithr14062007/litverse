@@ -450,23 +450,15 @@ class LitVerseAppTests(unittest.TestCase):
             follow_redirects=True,
         )
 
-        # Admin logs in (password + Email OTP) and approves creator application
+        # Admin logs in directly without Email OTP and approves creator application
         self.client.get("/logout")
         admin_csrf = self._extract_csrf(self.client.get("/?section=auth").data)
-        admin_otp_resp = self.client.post(
-            "/api/otp/send",
-            json={"purpose": "login", "username": "admin", "password": "admin-pass-123"},
-            headers={"X-CSRF-Token": admin_csrf},
-        )
-        self.assertEqual(admin_otp_resp.status_code, 200)
-        admin_otps = admin_otp_resp.get_json()
         self.client.post(
             "/login",
             data={
                 "csrf_token": admin_csrf,
                 "username": "admin",
                 "password": "admin-pass-123",
-                "email_otp": admin_otps["email"]["preview_code"],
             },
             follow_redirects=True,
         )
