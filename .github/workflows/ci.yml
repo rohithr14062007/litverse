@@ -21,5 +21,5 @@ jobs:
           pip install -r requirements.txt
       - name: Syntax check & unit tests
         run: |
-          python -m py_compile app.py litverse_catalog.py litverse_store.py litverse_services.py
+          python -m py_compile app.py qelivra_catalog.py qelivra_store.py qelivra_services.py qelivra_otp.py
           python -m unittest discover -s tests -v

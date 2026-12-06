@@ -3,7 +3,7 @@
 import time
 from threading import Lock
 
-from litverse_store import (
+from qelivra_store import (
     get_local_conn,
     is_missing_table_or_col_error,
     is_remote_table_missing,

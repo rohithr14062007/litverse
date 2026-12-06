@@ -7,10 +7,10 @@ import zipfile
 
 from werkzeug.security import generate_password_hash
 
-os.environ.setdefault("FLASK_SECRET_KEY", "test-secret-key-for-litverse-suite")
+os.environ.setdefault("FLASK_SECRET_KEY", "test-secret-key-for-qelivra-suite")
 
-import app as litverse_app
-from litverse_store import extract_epub_chapters, list_comic_pages, read_comic_page_bytes
+import app as qelivra_app
+from qelivra_store import extract_epub_chapters, list_comic_pages, read_comic_page_bytes
 
 
 class _FakeResponse:
@@ -152,7 +152,7 @@ class _FakeSupabase:
                 {
                     "id": 1,
                     "name": "Administrator",
-                    "email": "admin@litverse.local",
+                    "email": "admin@qelivra.local",
                     "username": "admin",
                     "phone": "+15550000001",
                     "password_hash": generate_password_hash("admin-pass-123"),
@@ -250,23 +250,23 @@ def _build_sample_cbz():
 class QelivraAppTests(unittest.TestCase):
     def setUp(self):
         self.tmp_dir = tempfile.TemporaryDirectory()
-        self.orig_supabase = litverse_app.supabase
-        self.orig_local_db = litverse_app.LOCAL_DB_PATH
+        self.orig_supabase = qelivra_app.supabase
+        self.orig_local_db = qelivra_app.LOCAL_DB_PATH
         self.orig_smtp_host = os.environ.pop("SMTP_HOST", None)
-        litverse_app.LOCAL_DB_PATH = os.path.join(self.tmp_dir.name, "test_books.db")
-        litverse_app.supabase = _FakeSupabase()
-        litverse_app._db_initialized = False
-        litverse_app.invalidate_meta_cache()
-        litverse_app._rate_buckets.clear()
-        litverse_app.app.config["TESTING"] = True
-        litverse_app.app.config["WTF_CSRF_ENABLED"] = True
-        self.client = litverse_app.app.test_client()
+        qelivra_app.LOCAL_DB_PATH = os.path.join(self.tmp_dir.name, "test_books.db")
+        qelivra_app.supabase = _FakeSupabase()
+        qelivra_app._db_initialized = False
+        qelivra_app.invalidate_meta_cache()
+        qelivra_app._rate_buckets.clear()
+        qelivra_app.app.config["TESTING"] = True
+        qelivra_app.app.config["WTF_CSRF_ENABLED"] = True
+        self.client = qelivra_app.app.test_client()
 
     def tearDown(self):
         if self.orig_smtp_host is not None:
             os.environ["SMTP_HOST"] = self.orig_smtp_host
-        litverse_app.supabase = self.orig_supabase
-        litverse_app.LOCAL_DB_PATH = self.orig_local_db
+        qelivra_app.supabase = self.orig_supabase
+        qelivra_app.LOCAL_DB_PATH = self.orig_local_db
         self.tmp_dir.cleanup()
 
     def _extract_csrf(self, html_bytes):
@@ -494,7 +494,7 @@ class QelivraAppTests(unittest.TestCase):
         self.assertEqual(del_user.status_code, 200)
         self.assertIn(b"was permanently removed", del_user.data)
         self.assertIn(b'<section id="users-tab" class="admin-panel active">', del_user.data)
-        self.assertFalse(any(u.get("username") == "alicereader" for u in litverse_app.supabase.db["users"]))
+        self.assertFalse(any(u.get("username") == "alicereader" for u in qelivra_app.supabase.db["users"]))
         self.assertNotIn(b"Alice Ink", self.client.get("/authors").data)
 
     def test_csrf_and_forgot_password_security(self):
@@ -506,7 +506,7 @@ class QelivraAppTests(unittest.TestCase):
             data={"csrf_token": token, "account_id": "admin", "new_password": "hacked"},
             follow_redirects=True,
         )
-        admin_row = litverse_app.supabase.db["users"][0]
+        admin_row = qelivra_app.supabase.db["users"][0]
         self.assertNotEqual(admin_row["password_hash"], "hacked")
 
     def test_email_otp_flows(self):
@@ -550,8 +550,8 @@ class QelivraAppTests(unittest.TestCase):
         orig_host = os.environ.get("SMTP_HOST")
         os.environ["SMTP_HOST"] = "smtp.example.invalid"
         try:
-            local_res = litverse_app.lv_otp.issue_otp_challenge(
-                litverse_app.LOCAL_DB_PATH, litverse_app.app.config["SECRET_KEY"], "login", "email", "admin@litverse.local"
+            local_res = qelivra_app.lv_otp.issue_otp_challenge(
+                qelivra_app.LOCAL_DB_PATH, qelivra_app.app.config["SECRET_KEY"], "login", "email", "admin@qelivra.local"
             )
             self.assertFalse(local_res["sent_live"])
             self.assertIsNotNone(local_res["preview_code"])
@@ -596,7 +596,7 @@ class QelivraAppTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertIn(b"Digital Visitor Pass has been generated", good_pass.data)
-        self.assertEqual(len(litverse_app.supabase.db["student_entries"]), 1)
+        self.assertEqual(len(qelivra_app.supabase.db["student_entries"]), 1)
 
         # 3. Logged-in Settings password update via Email OTP
         s_otp = self.client.post(
@@ -671,7 +671,7 @@ class QelivraAppTests(unittest.TestCase):
         )
         self.assertEqual(s_res.status_code, 200)
         v_code = s_res.get_json()["email"]["preview_code"]
-        litverse_app.LOCAL_DB_PATH = os.path.join(self.tmp_dir.name, "fresh_lambda_instance.db")
+        qelivra_app.LOCAL_DB_PATH = os.path.join(self.tmp_dir.name, "fresh_lambda_instance.db")
         v_reg = self.client.post(
             "/register",
             data={

@@ -1931,7 +1931,7 @@ body.light-theme .role-badge.admin { color: #82612B; }
 }
 
 /* ==========================================
-   LITVERSE READER STUDIO
+   QELIVRA READER STUDIO
    ========================================== */
 .reader-studio-body {
   display: flex;
@@ -2069,9 +2069,9 @@ body.light-theme .role-badge.admin { color: #82612B; }
 
 
 /* ==========================================
-   LITVERSE INTERNATIONAL DESIGN SYSTEM (v14)
+   QELIVRA INTERNATIONAL DESIGN SYSTEM (v14)
    ========================================== */
-/* Unified LitVerse Editorial Tokens live in :root / body.light-theme above */
+/* Unified Qelivra Editorial Tokens live in :root / body.light-theme above */
 
 .lv-navbar {
   position: sticky;

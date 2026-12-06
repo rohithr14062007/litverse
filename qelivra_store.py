@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from threading import Lock
 
-from litverse_catalog import CATEGORY_TAXONOMY, DEFAULT_LANGUAGES
+from qelivra_catalog import CATEGORY_TAXONOMY, DEFAULT_LANGUAGES
 
 _remote_missing_lock = Lock()
 _remote_missing_tables = {}

@@ -11,7 +11,7 @@ from email.message import EmailMessage
 
 from flask import has_request_context, session
 
-from litverse_store import get_local_conn
+from qelivra_store import get_local_conn
 
 OTP_TTL_SECONDS = 600
 OTP_MAX_ATTEMPTS = 5
@@ -68,13 +68,13 @@ def _deliver_email_otp(to_email, code, purpose):
     smtp_host = (os.environ.get("SMTP_HOST") or "").strip()
     if not smtp_host or not to_email:
         return False, "preview"
-    # Never dispatch external SMTP for non-routable local/placeholder domains (e.g. admin@litverse.local)
+    # Never dispatch external SMTP for non-routable local/placeholder domains (e.g. admin@qelivra.local)
     if normalize_email(to_email).endswith((".local", ".invalid", ".test", ".localhost")):
         return False, "preview"
     smtp_port = int(os.environ.get("SMTP_PORT", 587))
     smtp_user = (os.environ.get("SMTP_USER") or "").strip()
     smtp_pass = (os.environ.get("SMTP_PASS") or "").strip()
-    smtp_from = (os.environ.get("SMTP_FROM") or smtp_user or "no-reply@litverse.local").strip()
+    smtp_from = (os.environ.get("SMTP_FROM") or smtp_user or "no-reply@qelivra.local").strip()
 
     purpose_labels = {
         "login": "Login Verification",

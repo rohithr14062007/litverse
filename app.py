@@ -24,7 +24,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
-from litverse_catalog import (
+from qelivra_catalog import (
     ALLOWED_BOOK_EXTENSIONS,
     BOOK_TYPES,
     BRAND_NAME,
@@ -37,7 +37,7 @@ from litverse_catalog import (
     get_ui_strings,
     is_rtl_language,
 )
-from litverse_store import (
+from qelivra_store import (
     extract_epub_chapters,
     get_local_conn,
     is_missing_table_or_col_error,
@@ -48,8 +48,8 @@ from litverse_store import (
     seed_taxonomy_and_languages,
     slugify_text,
 )
-import litverse_services as lv_svc
-import litverse_otp as lv_otp
+import qelivra_services as lv_svc
+import qelivra_otp as lv_otp
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -120,7 +120,7 @@ IS_PRODUCTION = bool(
 )
 
 app.config.update(
-    SECRET_KEY=os.environ.get("FLASK_SECRET_KEY", "litverse-secret-2026"),
+    SECRET_KEY=os.environ.get("FLASK_SECRET_KEY", "qelivra-secret-2026"),
     UPLOAD_FOLDER=UPLOAD_FOLDER,
     MAX_CONTENT_LENGTH=50 * 1024 * 1024,
     PERMANENT_SESSION_LIFETIME=timedelta(days=7),
@@ -283,7 +283,7 @@ def init_db():
 
         # Ensure admin user exists
         admin_username = (os.environ.get("ADMIN_USERNAME") or "admin").strip()
-        admin_email = (os.environ.get("ADMIN_EMAIL") or "admin@litverse.local").strip()
+        admin_email = (os.environ.get("ADMIN_EMAIL") or "admin@qelivra.local").strip()
         admin_password = (os.environ.get("ADMIN_PASSWORD") or "admin@1406").strip()
         admin_check = supabase.table("users").select("id").eq("username", admin_username).execute()
         if not admin_check.data:
@@ -1138,7 +1138,7 @@ def get_student_entries():
 
 def _build_subcategories_by_category_name(categories, subcategories):
     """Map lowercase category name to its ordered subcategory names, with taxonomy fallback."""
-    from litverse_catalog import CATEGORY_TAXONOMY
+    from qelivra_catalog import CATEGORY_TAXONOMY
 
     cat_id_to_name = {c.get("id"): (c.get("name") or "").strip().lower() for c in categories}
     by_name = {}
@@ -1341,7 +1341,7 @@ def send_password_reset_email(to_email, username, reset_url):
     smtp_port = int(os.environ.get("SMTP_PORT", 587))
     smtp_user = (os.environ.get("SMTP_USER") or "").strip()
     smtp_pass = (os.environ.get("SMTP_PASS") or "").strip()
-    smtp_from = (os.environ.get("SMTP_FROM") or smtp_user or "no-reply@litverse.local").strip()
+    smtp_from = (os.environ.get("SMTP_FROM") or smtp_user or "no-reply@qelivra.local").strip()
 
     msg = EmailMessage()
     msg["Subject"] = "Qelivra Password Reset"

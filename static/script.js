@@ -1,3 +1,15 @@
+(function migrateLegacyStorageKeys() {
+  try {
+    ['bookmarks', 'hide_migration_notice', 'reading_status', 'theme', 'reader_mode', 'reader_font'].forEach((suffix) => {
+      const legacyKey = 'litverse_' + suffix;
+      const nextKey = 'qelivra_' + suffix;
+      if (localStorage.getItem(nextKey) === null && localStorage.getItem(legacyKey) !== null) {
+        localStorage.setItem(nextKey, localStorage.getItem(legacyKey));
+      }
+    });
+  } catch (e) {}
+})();
+
 function switchAuthSubTab(mode) {
   const loginTab = document.getElementById('auth-tab-login');
   const signupTab = document.getElementById('auth-tab-signup');
@@ -205,7 +217,7 @@ function syncBookStateToServer(bookId, payload) {
 
 function getBookmarks() {
   try {
-    return JSON.parse(localStorage.getItem('litverse_bookmarks') || '[]');
+    return JSON.parse(localStorage.getItem('qelivra_bookmarks') || '[]');
   } catch (e) {
     return [];
   }
@@ -213,7 +225,7 @@ function getBookmarks() {
 
 function saveBookmarks(bookmarks) {
   try {
-    localStorage.setItem('litverse_bookmarks', JSON.stringify(bookmarks));
+    localStorage.setItem('qelivra_bookmarks', JSON.stringify(bookmarks));
   } catch (e) {}
 }
 
@@ -438,7 +450,7 @@ function dismissAdminMigrationNotice() {
   const el = document.getElementById('admin-migration-notice');
   if (el) el.style.display = 'none';
   try {
-    localStorage.setItem('litverse_hide_migration_notice', '1');
+    localStorage.setItem('qelivra_hide_migration_notice', '1');
   } catch (e) {}
 }
 
@@ -448,7 +460,7 @@ function closeEditModal() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  if (localStorage.getItem('litverse_hide_migration_notice') === '1') {
+  if (localStorage.getItem('qelivra_hide_migration_notice') === '1') {
     const noticeEl = document.getElementById('admin-migration-notice');
     if (noticeEl) noticeEl.style.display = 'none';
   }
@@ -527,7 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saveBookmarks(serverStates.bookmarks.map(String));
       }
       if (serverStates.statuses && typeof serverStates.statuses === 'object') {
-        localStorage.setItem('litverse_reading_status', JSON.stringify(serverStates.statuses));
+        localStorage.setItem('qelivra_reading_status', JSON.stringify(serverStates.statuses));
       }
     } catch (e) {}
   }
@@ -599,7 +611,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Theme Toggle (Dark / Light Mode)
   const themeBtn = document.getElementById('theme-toggle');
-  const savedTheme = localStorage.getItem('litverse_theme') || 'dark';
+  const savedTheme = localStorage.getItem('qelivra_theme') || 'dark';
 
   if (savedTheme === 'light') {
     document.body.classList.add('light-theme');
@@ -613,7 +625,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.body.classList.toggle('light-theme');
       const isLight = document.body.classList.contains('light-theme');
       themeBtn.textContent = isLight ? '☀️ Light' : '🌙 Dark';
-      localStorage.setItem('litverse_theme', isLight ? 'light' : 'dark');
+      localStorage.setItem('qelivra_theme', isLight ? 'light' : 'dark');
     });
   }
 
@@ -630,7 +642,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Reading Status Tracker Logic
   function getReadingStatuses() {
     try {
-      return JSON.parse(localStorage.getItem('litverse_reading_status') || '{}');
+      return JSON.parse(localStorage.getItem('qelivra_reading_status') || '{}');
     } catch (e) {
       return {};
     }
@@ -676,7 +688,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         delete statuses[bid];
       }
-      localStorage.setItem('litverse_reading_status', JSON.stringify(statuses));
+      localStorage.setItem('qelivra_reading_status', JSON.stringify(statuses));
       updateReadingStatusUI();
       syncBookStateToServer(bid, { reading_status: val });
       showToast(val ? '📖 Reading status updated!' : 'Reading status cleared');
@@ -820,13 +832,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const bookId = document.body.dataset.bookId;
     const fileFormat = (document.body.dataset.fileFormat || 'pdf').toLowerCase();
     const modeBtns = document.querySelectorAll('.reader-mode-btn');
-    const savedMode = localStorage.getItem('litverse_reader_mode') || 'dark';
+    const savedMode = localStorage.getItem('qelivra_reader_mode') || 'dark';
     const applyReaderMode = (mode) => {
       document.body.classList.remove('reader-mode-sepia', 'reader-mode-light');
       if (mode === 'sepia') document.body.classList.add('reader-mode-sepia');
       if (mode === 'light') document.body.classList.add('reader-mode-light');
       modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.readerMode === mode));
-      localStorage.setItem('litverse_reader_mode', mode);
+      localStorage.setItem('qelivra_reader_mode', mode);
     };
     applyReaderMode(savedMode);
     modeBtns.forEach((btn) => btn.addEventListener('click', () => applyReaderMode(btn.dataset.readerMode)));
@@ -872,11 +884,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Font Size Controls for EPUB / TXT
-    let readerFontPx = parseInt(localStorage.getItem('litverse_reader_font') || '18', 10);
+    let readerFontPx = parseInt(localStorage.getItem('qelivra_reader_font') || '18', 10);
     const applyFontSize = () => {
       const target = document.getElementById('epub-chapter-content') || document.getElementById('txt-reader-content');
       if (target) target.style.fontSize = `${readerFontPx}px`;
-      localStorage.setItem('litverse_reader_font', String(readerFontPx));
+      localStorage.setItem('qelivra_reader_font', String(readerFontPx));
     };
     applyFontSize();
     document.getElementById('reader-font-inc')?.addEventListener('click', () => {
@@ -1106,7 +1118,7 @@ function openIdCardModal(name, no, inst, phone) {
       const initials = parts.length >= 2
         ? (parts[0][0] + parts[1][0]).toUpperCase()
         : String(name).trim().slice(0, 2).toUpperCase();
-      avatarEl.textContent = initials || 'LV';
+      avatarEl.textContent = initials || 'QL';
     }
   }
   if (no) document.getElementById('card-student-no').textContent = no;
