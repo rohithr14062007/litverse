@@ -38,6 +38,7 @@ from qelivra_catalog import (
     detect_file_format,
     get_ui_strings,
     is_rtl_language,
+    split_intl_phone,
 )
 from qelivra_store import (
     extract_epub_chapters,
@@ -251,6 +252,7 @@ def inject_global_template_vars():
         "global_languages": lv_svc.get_languages(supabase, LOCAL_DB_PATH, active_only=True),
         "world_countries": WORLD_COUNTRIES,
         "intl_dial_codes": INTL_DIAL_CODES,
+        "split_intl_phone": split_intl_phone,
         "book_types_list": BOOK_TYPES,
         "current_year": datetime.now(timezone.utc).year,
     }

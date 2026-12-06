@@ -760,29 +760,33 @@
 
                 <div class="details-section">
                   <h3>2. Contact, Photo &amp; Mailing Address</h3>
+                  {% set raw_p1 = (student_entry['phone1'] if student_entry else '') or (current_user['phone'] if current_user and current_user.get('phone') else '') %}
+                  {% set p_code, p_local = split_intl_phone(raw_p1, '+1') %}
                   <div class="lv-pass-grid-4">
-                    <label>
+                    <label class="lv-col-span-2">
                       <span>Primary Phone (International) *</span>
                       <div class="lv-phone-combo">
                         <select name="phone_code" aria-label="Country dial code">
                           {% for code, label in intl_dial_codes %}
-                            <option value="{{ code }}">{{ label }}</option>
+                            <option value="{{ code }}" {% if p_code == code %}selected{% endif %}>{{ label }}</option>
                           {% endfor %}
                         </select>
-                        <input type="tel" name="phone1" id="visitor-phone-input" value="{{ (student_entry['phone1'] if student_entry else '') or (current_user['phone'] if current_user and current_user.get('phone') else '') }}" pattern="[+\d\s()-]{6,20}" placeholder="555 234 5678" required />
+                        <input type="tel" name="phone1" id="visitor-phone-input" value="{{ p_local }}" pattern="[+\d\s()-]{6,20}" placeholder="555 234 5678" required />
                       </div>
                     </label>
                     <label><span>Secondary Phone (Optional)</span><input type="tel" name="phone2" value="{{ student_entry['phone2'] if student_entry else '' }}" pattern="[+\d\s()-]{6,20}" placeholder="+1 555 000 0000" /></label>
-                    <label><span>Emergency Contact (Optional)</span><input type="text" name="emergency_contact" value="{{ student_entry['emergency_contact'] if student_entry else '' }}" placeholder="Guardian / Advisor name &amp; phone" /></label>
                     <label><span>Postal / ZIP Code</span><input type="text" name="pincode" value="{{ student_entry['pincode'] if student_entry else '' }}" placeholder="e.g. 10001, SW1A 1AA, 600001" /></label>
                   </div>
                   <div class="details-grid" style="margin-top: 14px; align-items: start;">
-                    <label><span>Street Address, City &amp; State / Province *</span><textarea name="address" rows="3" required placeholder="Street address, apartment/suite, city, state/province...">{{ student_entry['address'] if student_entry else '' }}</textarea></label>
-                    <label>
-                      <span>Visitor Pass &amp; Profile Photo (Optional)</span>
-                      <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif" />
-                      <small class="meta">{{ 'Current profile photo will be used unless you pick a new file.' if (current_user and current_user.get('avatar_url')) else 'PNG, JPG, or WEBP (max 5 MB). Saved to both your Profile &amp; Visitor Pass.' }}</small>
-                    </label>
+                    <label><span>Street Address, City &amp; State / Province *</span><textarea name="address" rows="4" required placeholder="Street address, apartment/suite, city, state/province...">{{ student_entry['address'] if student_entry else '' }}</textarea></label>
+                    <div class="stacked-form" style="gap: 12px;">
+                      <label><span>Emergency Contact (Optional)</span><input type="text" name="emergency_contact" value="{{ student_entry['emergency_contact'] if student_entry else '' }}" placeholder="Guardian / Advisor name &amp; phone" /></label>
+                      <label>
+                        <span>Visitor Pass &amp; Profile Photo (Optional)</span>
+                        <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif" />
+                        <small class="meta">{{ 'Current profile photo will be used unless you pick a new file.' if (current_user and current_user.get('avatar_url')) else 'PNG, JPG, or WEBP (max 5 MB). Saved to both Profile &amp; Visitor Pass.' }}</small>
+                      </label>
+                    </div>
                   </div>
                 </div>
 
