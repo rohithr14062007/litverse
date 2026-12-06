@@ -252,6 +252,7 @@ class LitVerseAppTests(unittest.TestCase):
         self.tmp_dir = tempfile.TemporaryDirectory()
         self.orig_supabase = litverse_app.supabase
         self.orig_local_db = litverse_app.LOCAL_DB_PATH
+        self.orig_smtp_host = os.environ.pop("SMTP_HOST", None)
         litverse_app.LOCAL_DB_PATH = os.path.join(self.tmp_dir.name, "test_books.db")
         litverse_app.supabase = _FakeSupabase()
         litverse_app._db_initialized = False
@@ -262,6 +263,8 @@ class LitVerseAppTests(unittest.TestCase):
         self.client = litverse_app.app.test_client()
 
     def tearDown(self):
+        if self.orig_smtp_host is not None:
+            os.environ["SMTP_HOST"] = self.orig_smtp_host
         litverse_app.supabase = self.orig_supabase
         litverse_app.LOCAL_DB_PATH = self.orig_local_db
         self.tmp_dir.cleanup()
