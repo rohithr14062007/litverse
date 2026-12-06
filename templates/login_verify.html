@@ -19,44 +19,28 @@
 
       <main>
         <section class="panel active">
-          <div class="lv-auth-shell" style="max-width: 500px; margin: 28px auto;">
+          <div class="lv-auth-shell" style="max-width: 480px; margin: 28px auto;">
             <div class="auth-box-header">
-              <h2>Verify Email &amp; Phone OTP</h2>
-              <p class="auth-box-subtitle">Enter the 6-digit verification codes sent to both your email and phone number to complete login.</p>
+              <h2>Verify Email OTP</h2>
+              <p class="auth-box-subtitle">Enter the 6-digit verification code sent to <strong>{{ masked_email }}</strong> to complete login.</p>
             </div>
 
-            <div class="lv-otp-preview {% if not email_preview and not phone_preview %}hidden{% endif %}" id="login-verify-preview">
-              <strong>Verification OTP Preview (Live Email/SMS not configured yet)</strong>
+            <div class="lv-otp-preview {% if not email_preview %}hidden{% endif %}" id="login-verify-preview">
+              <strong>Email OTP Preview (Configure SMTP in supabase.env for live inbox delivery)</strong>
               <div class="lv-otp-preview-codes">
                 {% if email_preview %}<span>Email ({{ masked_email }}): <code>{{ email_preview }}</code></span>{% endif %}
-                {% if phone_preview %}<span>Phone ({{ masked_phone }}): <code>{{ phone_preview }}</code></span>{% endif %}
               </div>
             </div>
 
             <form method="post" action="{{ url_for('login_verify_otp') }}" class="stacked-form" id="login-verify-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-              {% if not has_phone %}
-                <label>
-                  <span>Phone Number (Required for Phone OTP) *</span>
-                  <input type="tel" name="phone" id="login-verify-phone" placeholder="+91 98765 43210" required />
-                </label>
-              {% else %}
-                <p class="meta" style="margin: 0 0 8px;">Email: <strong>{{ masked_email }}</strong> • Phone: <strong>{{ masked_phone }}</strong></p>
-              {% endif %}
+              <label>
+                <span>6-Digit Email OTP *</span>
+                <input type="text" name="email_otp" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="Enter 6-digit Email OTP" required />
+              </label>
 
-              <div class="lv-otp-grid">
-                <label>
-                  <span>Email OTP *</span>
-                  <input type="text" name="email_otp" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6-digit Email OTP" required />
-                </label>
-                <label>
-                  <span>Phone OTP *</span>
-                  <input type="text" name="phone_otp" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="6-digit Phone OTP" required />
-                </label>
-              </div>
-
-              <button type="submit" class="primary-button">Verify OTPs &amp; Sign In</button>
-              <button type="button" class="secondary-button" onclick="resendPendingLoginOtps()">Resend Email &amp; Phone OTPs</button>
+              <button type="submit" class="primary-button">Verify Email OTP &amp; Sign In</button>
+              <button type="button" class="secondary-button" onclick="resendPendingLoginOtps()">Resend Email OTP</button>
             </form>
 
             <p class="auth-switch-text" style="margin-top: 14px;">

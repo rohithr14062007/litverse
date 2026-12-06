@@ -86,36 +86,27 @@
         <!-- Security & Password Panel -->
         <section id="password-tab" class="settings-panel panel">
           <div class="panel-inner">
-            <h2>Security &amp; Password (OTP Verified)</h2>
+            <h2>Security &amp; Password (Email OTP Verified)</h2>
             <form method="post" action="{{ url_for('change_password') }}" class="stacked-form" id="settings-password-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-              <input type="hidden" name="otp_channel" id="settings-otp-channel" value="email" />
 
               <div class="lv-otp-box">
                 <div class="lv-otp-head">
                   <div>
-                    <strong>Verify Identity with Email or Phone OTP *</strong>
-                    <small>Receive a 6-digit OTP on your registered email or phone before resetting your password.</small>
+                    <strong>Verify Identity with Email OTP *</strong>
+                    <small>Send a 6-digit OTP to <strong>{{ current_user['email'] if current_user else '' }}</strong> before resetting your password.</small>
                   </div>
-                  <button type="button" class="secondary-button small" onclick="sendSettingsOtp()">Send OTP</button>
+                  <button type="button" class="secondary-button small" onclick="sendSettingsOtp()">Send Email OTP</button>
                 </div>
-                <div class="lv-otp-channel-row" role="group" aria-label="Settings OTP method">
-                  <button type="button" class="lv-otp-channel-btn active" data-channel="email" onclick="setSettingsOtpChannel('email')">📧 Email ({{ current_user['email'] if current_user else '' }})</button>
-                  <button type="button" class="lv-otp-channel-btn" data-channel="phone" onclick="setSettingsOtpChannel('phone')">📱 Phone ({{ (current_user['phone'] if current_user and current_user.get('phone') else 'Add Phone') }})</button>
-                </div>
-                <label class="hidden" id="settings-phone-override-wrap" style="margin-top: 10px;">
-                  <span>Phone Number for OTP</span>
-                  <input type="tel" name="otp_phone" id="settings-otp-phone" value="{{ current_user['phone'] if current_user and current_user.get('phone') else '' }}" placeholder="+91 98765 43210" />
-                </label>
                 <div class="lv-otp-preview hidden" id="settings-otp-preview"></div>
                 <label style="margin-top: 10px;">
-                  <span>6-Digit Verification OTP *</span>
-                  <input type="text" name="otp_code" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="Enter 6-digit OTP" required />
+                  <span>6-Digit Email OTP *</span>
+                  <input type="text" name="otp_code" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="Enter 6-digit Email OTP" required />
                 </label>
               </div>
 
               <label>
-                <span>Current Password (Optional if verified via OTP)</span>
+                <span>Current Password (Optional if verified via Email OTP)</span>
                 <input type="password" name="current_password" placeholder="Enter current password (optional)" />
               </label>
               <label>
@@ -126,7 +117,7 @@
                 <span>Confirm New Password *</span>
                 <input type="password" name="confirm_password" placeholder="Re-enter new password" minlength="6" required />
               </label>
-              <button type="submit" class="primary-button">Verify OTP &amp; Update Password</button>
+              <button type="submit" class="primary-button">Verify Email OTP &amp; Update Password</button>
             </form>
           </div>
         </section>

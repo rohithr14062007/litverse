@@ -276,7 +276,7 @@ class LitVerseAppTests(unittest.TestCase):
         token = self._extract_csrf(home_resp.data)
         otp_resp = self.client.post(
             "/api/otp/send",
-            json={"purpose": "signup", "email": email, "phone": phone},
+            json={"purpose": "signup", "email": email},
             headers={"X-CSRF-Token": token},
         )
         self.assertEqual(otp_resp.status_code, 200)
@@ -292,7 +292,6 @@ class LitVerseAppTests(unittest.TestCase):
                 "role": "student",
                 "password": "securepassword123",
                 "email_otp": otp_json["email"]["preview_code"],
-                "phone_otp": otp_json["phone"]["preview_code"],
             },
             follow_redirects=True,
         )
@@ -448,7 +447,7 @@ class LitVerseAppTests(unittest.TestCase):
             follow_redirects=True,
         )
 
-        # Admin logs in (2-step password + Email/Phone OTP) and approves creator application
+        # Admin logs in (password + Email OTP) and approves creator application
         self.client.get("/logout")
         admin_csrf = self._extract_csrf(self.client.get("/?section=auth").data)
         admin_otp_resp = self.client.post(
@@ -465,7 +464,6 @@ class LitVerseAppTests(unittest.TestCase):
                 "username": "admin",
                 "password": "admin-pass-123",
                 "email_otp": admin_otps["email"]["preview_code"],
-                "phone_otp": admin_otps["phone"]["preview_code"],
             },
             follow_redirects=True,
         )
@@ -496,8 +494,8 @@ class LitVerseAppTests(unittest.TestCase):
         admin_row = litverse_app.supabase.db["users"][0]
         self.assertNotEqual(admin_row["password_hash"], "hacked")
 
-    def test_dual_email_and_phone_otp_flows(self):
-        # 1. Signup fails without valid Email & Phone OTPs
+    def test_email_otp_flows(self):
+        # 1. Signup fails without valid Email OTP and rejects wrong OTP
         csrf = self._extract_csrf(self.client.get("/?section=auth").data)
         bad_reg = self.client.post(
             "/register",
@@ -506,20 +504,17 @@ class LitVerseAppTests(unittest.TestCase):
                 "name": "Bob Tester",
                 "email": "bob@example.org",
                 "username": "bobtester",
-                "phone": "+91 98765 43210",
                 "password": "password123",
                 "email_otp": "000000",
-                "phone_otp": "000000",
             },
             follow_redirects=True,
         )
         self.assertIn(b"No active email OTP found", bad_reg.data)
         self.assertEqual(self.client.get("/discover").status_code, 302)
 
-        # Also test wrong 6-digit OTP when an active OTP exists
         self.client.post(
             "/api/otp/send",
-            json={"purpose": "signup", "email": "bob@example.org", "phone": "+91 98765 43210"},
+            json={"purpose": "signup", "email": "bob@example.org"},
             headers={"X-CSRF-Token": csrf},
         )
         wrong_reg = self.client.post(
@@ -529,17 +524,15 @@ class LitVerseAppTests(unittest.TestCase):
                 "name": "Bob Tester",
                 "email": "bob@example.org",
                 "username": "bobtester",
-                "phone": "+91 98765 43210",
                 "password": "password123",
                 "email_otp": "000000",
-                "phone_otp": "000000",
             },
             follow_redirects=True,
         )
         self.assertIn(b"Incorrect email OTP", wrong_reg.data)
 
-        # 2. Valid Signup Dual OTP + Visitor Digital Pass Dual OTP
-        csrf = self._register_and_login_reader(username="bobtester", email="bob@example.org", phone="+91 98765 43210")
+        # 2. Valid Signup Email OTP + Visitor Digital Pass Email OTP
+        csrf = self._register_and_login_reader(username="bobtester", email="bob@example.org", phone="")
         bad_pass = self.client.post(
             "/submit-details",
             data={
@@ -550,14 +543,13 @@ class LitVerseAppTests(unittest.TestCase):
                 "phone1": "+91 98765 43210",
                 "address": "12 Library Lane",
                 "email_otp": "111111",
-                "phone_otp": "222222",
             },
             follow_redirects=True,
         )
-        self.assertIn(b"No active", bad_pass.data)
+        self.assertIn(b"No active email OTP found", bad_pass.data)
         v_otps = self.client.post(
             "/api/otp/send",
-            json={"purpose": "visitor_pass", "email": "bob@example.org", "phone": "+91 98765 43210"},
+            json={"purpose": "visitor_pass", "email": "bob@example.org"},
             headers={"X-CSRF-Token": csrf},
         ).get_json()
         good_pass = self.client.post(
@@ -570,25 +562,23 @@ class LitVerseAppTests(unittest.TestCase):
                 "phone1": "+91 98765 43210",
                 "address": "12 Library Lane",
                 "email_otp": v_otps["email"]["preview_code"],
-                "phone_otp": v_otps["phone"]["preview_code"],
             },
             follow_redirects=True,
         )
         self.assertIn(b"Digital Visitor Pass has been generated", good_pass.data)
         self.assertEqual(len(litverse_app.supabase.db["student_entries"]), 1)
 
-        # 3. Logged-in Settings password update via Phone OTP
+        # 3. Logged-in Settings password update via Email OTP
         s_otp = self.client.post(
             "/api/otp/send",
-            json={"purpose": "settings_password", "channel": "phone"},
+            json={"purpose": "settings_password"},
             headers={"X-CSRF-Token": csrf},
         ).get_json()
         pw_ok = self.client.post(
             "/settings/change-password",
             data={
                 "csrf_token": csrf,
-                "otp_channel": "phone",
-                "otp_code": s_otp["otp"]["preview_code"],
+                "otp_code": s_otp["email"]["preview_code"],
                 "new_password": "newpassfromsettings1",
                 "confirm_password": "newpassfromsettings1",
             },
@@ -601,40 +591,38 @@ class LitVerseAppTests(unittest.TestCase):
         csrf2 = self._extract_csrf(self.client.get("/?section=auth").data)
         f_otp = self.client.post(
             "/api/otp/send",
-            json={"purpose": "forgot", "channel": "email", "contact": "bob@example.org"},
+            json={"purpose": "forgot", "contact": "bob@example.org"},
             headers={"X-CSRF-Token": csrf2},
         ).get_json()
         reset_ok = self.client.post(
             "/forgot-password/verify-otp",
             data={
                 "csrf_token": csrf2,
-                "channel": "email",
                 "contact": "bob@example.org",
-                "otp_code": f_otp["otp"]["preview_code"],
-                "new_password": "resetviaphoneemail2",
-                "confirm_password": "resetviaphoneemail2",
+                "otp_code": f_otp["email"]["preview_code"],
+                "new_password": "resetviaemailotp2",
+                "confirm_password": "resetviaemailotp2",
             },
             follow_redirects=True,
         )
-        self.assertIn(b"Password reset verified with OTP", reset_ok.data)
+        self.assertIn(b"Password reset verified with Email OTP", reset_ok.data)
 
-        # 5. Step-2 Login Redirect + Dual Email & Phone OTP verification
+        # 5. Step-2 Login Redirect + Email OTP verification
         step2 = self.client.post(
             "/login",
-            data={"csrf_token": csrf2, "username": "+91 98765 43210", "password": "resetviaphoneemail2"},
+            data={"csrf_token": csrf2, "username": "bob@example.org", "password": "resetviaemailotp2"},
             follow_redirects=True,
         )
         self.assertEqual(step2.status_code, 200)
-        self.assertIn(b"Verify Email &amp; Phone OTP", step2.data)
+        self.assertIn(b"Verify Email OTP", step2.data)
         codes = re.findall(rb"<code>(\d{6})</code>", step2.data)
-        self.assertEqual(len(codes), 2)
+        self.assertEqual(len(codes), 1)
         csrf3 = self._extract_csrf(step2.data)
         logged = self.client.post(
             "/login/verify-otp",
             data={
                 "csrf_token": csrf3,
                 "email_otp": codes[0].decode("utf-8"),
-                "phone_otp": codes[1].decode("utf-8"),
             },
             follow_redirects=True,
         )
