@@ -86,27 +86,31 @@
         <!-- Security & Password Panel -->
         <section id="password-tab" class="settings-panel panel">
           <div class="panel-inner">
-            <h2>Security &amp; Password (Email OTP Verified)</h2>
+            <h2>Security &amp; Password</h2>
             <form method="post" action="{{ url_for('change_password') }}" class="stacked-form" id="settings-password-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
-              <div class="lv-otp-box">
-                <div class="lv-otp-head">
-                  <div>
-                    <strong>Verify Identity with Email OTP *</strong>
-                    <small>Send a 6-digit OTP to <strong>{{ current_user['email'] if current_user else '' }}</strong> before resetting your password.</small>
+              <div class="lv-otp-card">
+                <div class="lv-otp-card-head">
+                  <div class="lv-otp-card-title">
+                    <span class="lv-otp-card-icon">🔒</span>
+                    <div>
+                      <strong>Verify your identity *</strong>
+                      <small>Send a 6-digit code to <strong>{{ current_user['email'] if current_user else '' }}</strong></small>
+                    </div>
                   </div>
-                  <button type="button" class="secondary-button small" onclick="sendSettingsOtp()">Send Email OTP</button>
+                  <button type="button" class="lv-otp-send-btn" onclick="sendSettingsOtp(this)">Send code</button>
                 </div>
-                <div class="lv-otp-preview hidden" id="settings-otp-preview"></div>
-                <label style="margin-top: 10px;">
-                  <span>6-Digit Email OTP *</span>
-                  <input type="text" name="otp_code" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="Enter 6-digit Email OTP" required />
-                </label>
+                <div class="lv-otp-status hidden" id="settings-otp-preview"></div>
+                {% set otp_group_id = 'settings-otp-digits' %}
+                {% set otp_hidden_id = 'settings-otp-code' %}
+                {% set otp_field_name = 'otp_code' %}
+                {% set otp_optional = false %}
+                {% include '_otp_digits.html' %}
               </div>
 
               <label>
-                <span>Current Password (Optional if verified via Email OTP)</span>
+                <span>Current Password (Optional if verified via code)</span>
                 <input type="password" name="current_password" placeholder="Enter current password (optional)" />
               </label>
               <label>
@@ -117,7 +121,7 @@
                 <span>Confirm New Password *</span>
                 <input type="password" name="confirm_password" placeholder="Re-enter new password" minlength="6" required />
               </label>
-              <button type="submit" class="primary-button">Verify Email OTP &amp; Update Password</button>
+              <button type="submit" class="primary-button">Update Password</button>
             </form>
           </div>
         </section>

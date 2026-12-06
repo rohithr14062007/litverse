@@ -1363,108 +1363,211 @@ async function requestOtpPayload(payload) {
   return data;
 }
 
-function renderOtpPreview(previewEl, items) {
-  if (!previewEl) return;
-  previewEl.innerHTML = '';
-  const hasPreview = items.some((it) => it && it.preview_code);
-  const title = document.createElement('strong');
-  title.textContent = hasPreview
-    ? 'Email OTP Ready (Configure SMTP in supabase.env for live inbox delivery)'
-    : 'Verification OTP sent to your email inbox!';
-  previewEl.appendChild(title);
-  const codesWrap = document.createElement('div');
-  codesWrap.className = 'lv-otp-preview-codes';
-  items.forEach((it) => {
-    if (!it) return;
-    const span = document.createElement('span');
-    if (it.preview_code) {
-      span.append(`Email (${it.masked}): `);
-      const code = document.createElement('code');
-      code.textContent = it.preview_code;
-      span.appendChild(code);
-    } else {
-      span.textContent = `Email (${it.masked}): Sent via ${it.provider}`;
+function initOtpDigitWidgets() {
+  document.querySelectorAll('.lv-otp-digits').forEach((group) => {
+    const targetId = group.dataset.otpTarget;
+    const hiddenInput = targetId ? document.getElementById(targetId) : null;
+    const boxes = Array.from(group.querySelectorAll('.lv-otp-digit'));
+    if (!boxes.length || !hiddenInput) return;
+
+    const syncHidden = () => {
+      const code = boxes.map((b) => b.value.replace(/\D/g, '')).join('');
+      hiddenInput.value = code;
+      boxes.forEach((b) => b.classList.toggle('is-filled', b.value !== ''));
+      group.classList.remove('is-error');
+    };
+
+    boxes.forEach((box, idx) => {
+      box.addEventListener('input', () => {
+        const clean = box.value.replace(/\D/g, '');
+        if (clean.length > 1) {
+          clean.slice(0, boxes.length - idx).split('').forEach((ch, offset) => {
+            if (boxes[idx + offset]) boxes[idx + offset].value = ch;
+          });
+          syncHidden();
+          const nextIdx = Math.min(boxes.length - 1, idx + clean.length);
+          boxes[nextIdx].focus();
+          return;
+        }
+        box.value = clean;
+        syncHidden();
+        if (clean && idx < boxes.length - 1) {
+          boxes[idx + 1].focus();
+        }
+      });
+
+      box.addEventListener('keydown', (evt) => {
+        if (evt.key === 'Backspace' && !box.value && idx > 0) {
+          boxes[idx - 1].value = '';
+          syncHidden();
+          boxes[idx - 1].focus();
+        } else if (evt.key === 'ArrowLeft' && idx > 0) {
+          evt.preventDefault();
+          boxes[idx - 1].focus();
+        } else if (evt.key === 'ArrowRight' && idx < boxes.length - 1) {
+          evt.preventDefault();
+          boxes[idx + 1].focus();
+        }
+      });
+
+      box.addEventListener('paste', (evt) => {
+        const text = (evt.clipboardData || window.clipboardData)?.getData('text') || '';
+        const digits = text.replace(/\D/g, '').slice(0, boxes.length);
+        if (!digits) return;
+        evt.preventDefault();
+        digits.split('').forEach((ch, i) => {
+          if (boxes[i]) boxes[i].value = ch;
+        });
+        syncHidden();
+        boxes[Math.min(boxes.length - 1, digits.length - 1)].focus();
+      });
+    });
+
+    const form = group.closest('form');
+    if (form && group.dataset.otpOptional !== 'true') {
+      form.addEventListener('submit', (evt) => {
+        syncHidden();
+        if (hiddenInput.value.length !== 6) {
+          evt.preventDefault();
+          group.classList.add('is-error');
+          const firstEmpty = boxes.find((b) => !b.value) || boxes[0];
+          firstEmpty.focus();
+          showToast('Please enter the 6-digit verification code.');
+        }
+      });
     }
-    codesWrap.appendChild(span);
   });
-  previewEl.appendChild(codesWrap);
-  previewEl.classList.remove('hidden');
 }
 
-async function sendSignupOtps() {
+document.addEventListener('DOMContentLoaded', initOtpDigitWidgets);
+
+function startOtpCooldown(btn, defaultLabel) {
+  if (!btn) return;
+  if (btn._otpTimer) clearInterval(btn._otpTimer);
+  let remaining = 30;
+  btn.disabled = true;
+  btn.textContent = `Resend in ${remaining}s`;
+  btn._otpTimer = setInterval(() => {
+    remaining -= 1;
+    if (remaining <= 0) {
+      clearInterval(btn._otpTimer);
+      btn._otpTimer = null;
+      btn.disabled = false;
+      btn.textContent = defaultLabel || 'Resend code';
+    } else {
+      btn.textContent = `Resend in ${remaining}s`;
+    }
+  }, 1000);
+}
+
+function renderOtpPreview(statusEl, items) {
+  if (!statusEl) return;
+  const item = items && items[0];
+  if (!item) return;
+  statusEl.innerHTML = '';
+
+  const textSpan = document.createElement('span');
+  textSpan.textContent = `✓ Verification code sent to ${item.masked}`;
+  statusEl.appendChild(textSpan);
+
+  if (item.preview_code) {
+    const chip = document.createElement('span');
+    chip.className = 'lv-otp-dev-chip';
+    chip.append('Code: ');
+    const code = document.createElement('code');
+    code.textContent = item.preview_code;
+    chip.appendChild(code);
+    statusEl.appendChild(chip);
+  }
+  statusEl.classList.remove('hidden');
+}
+
+async function sendSignupOtps(btn) {
   const email = document.getElementById('signup-email-input')?.value?.trim() || '';
-  const previewEl = document.getElementById('signup-otp-preview');
+  const statusEl = document.getElementById('signup-otp-preview');
   try {
     const data = await requestOtpPayload({ purpose: 'signup', email });
-    renderOtpPreview(previewEl, [data.email]);
-    showToast('Email OTP generated!');
+    renderOtpPreview(statusEl, [data.email]);
+    startOtpCooldown(btn, 'Resend code');
+    document.querySelector('#signup-otp-digits .lv-otp-digit')?.focus();
+    showToast(`Verification code sent to ${data.email.masked}`);
   } catch (err) {
     showToast(err.message);
   }
 }
 
-async function sendLoginInlineOtps() {
+async function sendLoginInlineOtps(btn) {
   const username = document.getElementById('login-identifier-input')?.value?.trim() || '';
   const password = document.getElementById('login-password-input')?.value || '';
-  const previewEl = document.getElementById('login-otp-preview');
+  const statusEl = document.getElementById('login-otp-preview');
   const fieldsEl = document.getElementById('login-otp-fields');
   try {
     const data = await requestOtpPayload({ purpose: 'login', username, password });
     if (data.admin_bypass) {
-      if (previewEl) previewEl.classList.add('hidden');
+      if (statusEl) statusEl.classList.add('hidden');
       if (fieldsEl) fieldsEl.classList.add('hidden');
-      showToast('Admin accounts sign in directly without Email OTP — click Verify & Login.');
+      showToast('Admin accounts sign in directly — click Sign In.');
       return;
     }
-    renderOtpPreview(previewEl, [data.email]);
+    renderOtpPreview(statusEl, [data.email]);
     if (fieldsEl) fieldsEl.classList.remove('hidden');
-    showToast('Email OTP sent for login!');
+    startOtpCooldown(btn, 'Resend code');
+    document.querySelector('#login-otp-digits .lv-otp-digit')?.focus();
+    showToast(`Verification code sent to ${data.email.masked}`);
   } catch (err) {
     showToast(err.message);
   }
 }
 
-async function resendPendingLoginOtps() {
-  const previewEl = document.getElementById('login-verify-preview');
+async function resendPendingLoginOtps(btn) {
+  const statusEl = document.getElementById('login-verify-preview');
   try {
     const data = await requestOtpPayload({ purpose: 'login' });
-    renderOtpPreview(previewEl, [data.email]);
-    showToast('Fresh Email OTP sent!');
+    renderOtpPreview(statusEl, [data.email]);
+    startOtpCooldown(btn, 'Resend code');
+    document.querySelector('#login-verify-digits .lv-otp-digit')?.focus();
+    showToast(`New verification code sent to ${data.email.masked}`);
   } catch (err) {
     showToast(err.message);
   }
 }
 
-async function sendForgotOtp() {
+async function sendForgotOtp(btn) {
   const contact = document.getElementById('forgot-contact-input')?.value?.trim() || '';
-  const previewEl = document.getElementById('forgot-otp-preview');
+  const statusEl = document.getElementById('forgot-otp-preview');
   try {
     const data = await requestOtpPayload({ purpose: 'forgot', contact });
-    renderOtpPreview(previewEl, [data.email]);
-    showToast('Reset Email OTP sent!');
+    renderOtpPreview(statusEl, [data.email]);
+    startOtpCooldown(btn, 'Resend code');
+    document.querySelector('#forgot-otp-digits .lv-otp-digit')?.focus();
+    showToast(`Reset code sent to ${data.email.masked}`);
   } catch (err) {
     showToast(err.message);
   }
 }
 
-async function sendSettingsOtp() {
-  const previewEl = document.getElementById('settings-otp-preview');
+async function sendSettingsOtp(btn) {
+  const statusEl = document.getElementById('settings-otp-preview');
   try {
     const data = await requestOtpPayload({ purpose: 'settings_password' });
-    renderOtpPreview(previewEl, [data.email]);
-    showToast('Verification Email OTP sent!');
+    renderOtpPreview(statusEl, [data.email]);
+    startOtpCooldown(btn, 'Resend code');
+    document.querySelector('#settings-otp-digits .lv-otp-digit')?.focus();
+    showToast(`Verification code sent to ${data.email.masked}`);
   } catch (err) {
     showToast(err.message);
   }
 }
 
-async function sendVisitorPassOtps() {
+async function sendVisitorPassOtps(btn) {
   const email = document.getElementById('visitor-email-input')?.value?.trim() || '';
-  const previewEl = document.getElementById('visitor-otp-preview');
+  const statusEl = document.getElementById('visitor-otp-preview');
   try {
     const data = await requestOtpPayload({ purpose: 'visitor_pass', email });
-    renderOtpPreview(previewEl, [data.email]);
-    showToast('Visitor Pass Email OTP generated!');
+    renderOtpPreview(statusEl, [data.email]);
+    startOtpCooldown(btn, 'Resend code');
+    document.querySelector('#visitor-otp-digits .lv-otp-digit')?.focus();
+    showToast(`Verification code sent to ${data.email.masked}`);
   } catch (err) {
     showToast(err.message);
   }

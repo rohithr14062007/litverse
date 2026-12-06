@@ -3814,19 +3814,67 @@ body.light-theme .lv-manga-showcase {
 }
 
 /* ==========================================
-   DUAL EMAIL + PHONE OTP VERIFICATION UI
+   STANDARD EMAIL OTP VERIFICATION UI
    ========================================== */
-.lv-otp-box {
-  padding: 14px;
+.lv-verify-card {
+  max-width: 440px;
+  margin: 36px auto;
+  padding: 32px 28px;
+  border-radius: 20px;
+  border: 1px solid var(--stroke-strong);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.lv-verify-badge {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 16px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+  background: linear-gradient(135deg, rgba(155, 123, 255, 0.22), rgba(242, 184, 128, 0.16));
+  border: 1px solid rgba(155, 123, 255, 0.35);
+}
+
+.lv-verify-card h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+}
+
+.lv-verify-sub {
+  margin: 0 0 20px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.lv-verify-email-pill {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--stroke-strong);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+.lv-otp-card {
+  padding: 16px;
   border-radius: 14px;
   border: 1px solid var(--stroke-strong);
   background: var(--surface-2);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
-.lv-otp-head {
+.lv-otp-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3834,81 +3882,179 @@ body.light-theme .lv-manga-showcase {
   flex-wrap: wrap;
 }
 
-.lv-otp-head strong {
+.lv-otp-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lv-otp-card-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  background: rgba(155, 123, 255, 0.14);
+  border: 1px solid rgba(155, 123, 255, 0.28);
+  flex-shrink: 0;
+}
+
+.lv-otp-card-title strong {
   display: block;
   font-size: 0.9rem;
 }
 
-.lv-otp-head small {
+.lv-otp-card-title small {
   display: block;
   font-size: 0.78rem;
   color: var(--muted);
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
-.lv-otp-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.lv-otp-channel-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.lv-otp-channel-btn {
-  flex: 1 1 140px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--stroke-strong);
-  background: var(--surface-1);
-  color: var(--muted);
-  font-size: 0.84rem;
+.lv-otp-send-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(155, 123, 255, 0.45);
+  background: rgba(155, 123, 255, 0.14);
+  color: var(--text);
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
-.lv-otp-channel-btn.active {
-  background: rgba(155, 123, 255, 0.16);
-  border-color: rgba(155, 123, 255, 0.6);
+.lv-otp-send-btn:hover:not(:disabled) {
+  background: rgba(155, 123, 255, 0.24);
+  border-color: var(--primary);
+}
+
+.lv-otp-send-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.lv-otp-digits {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 320px;
+  width: 100%;
+  margin: 2px auto;
+}
+
+.lv-otp-card .lv-otp-digits {
+  margin: 0;
+  max-width: 310px;
+}
+
+.lv-otp-digit {
+  width: 100%;
+  height: 48px;
+  padding: 0;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  border: 1.5px solid var(--stroke-strong);
+  background: var(--surface-1);
   color: var(--text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
 }
 
-.lv-otp-preview {
-  padding: 10px 12px;
+.lv-otp-digit:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(155, 123, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.lv-otp-digit.is-filled {
+  border-color: rgba(155, 123, 255, 0.6);
+}
+
+.lv-otp-digits.is-error .lv-otp-digit {
+  border-color: #f87171;
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.18);
+}
+
+.lv-otp-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
   border-radius: 10px;
-  background: rgba(155, 123, 255, 0.12);
-  border: 1px solid rgba(155, 123, 255, 0.35);
-  font-size: 0.82rem;
+  background: rgba(74, 222, 128, 0.08);
+  border: 1px solid rgba(74, 222, 128, 0.26);
+  color: #4ade80;
+  font-size: 0.8rem;
+  font-weight: 500;
 }
 
-.lv-otp-preview strong {
-  display: block;
-  margin-bottom: 4px;
+body.light-theme .lv-otp-status {
+  background: rgba(22, 163, 74, 0.08);
+  border-color: rgba(22, 163, 74, 0.28);
+  color: #15803d;
+}
+
+.lv-otp-dev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(155, 123, 255, 0.14);
+  border: 1px solid rgba(155, 123, 255, 0.35);
+  color: var(--text);
+  font-size: 0.76rem;
+}
+
+.lv-otp-dev-chip code {
+  font-weight: 700;
+  letter-spacing: 0.08em;
   color: var(--primary);
 }
 
-.lv-otp-preview-codes {
+.lv-otp-resend-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 
-.lv-otp-preview code {
-  font-weight: 700;
-  font-size: 0.95rem;
-  letter-spacing: 0.08em;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--surface-1);
-  color: var(--text);
+.lv-input-action-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
 }
 
-@media (max-width: 600px) {
-  .lv-otp-grid {
-    grid-template-columns: 1fr;
+.lv-input-action-row > label {
+  flex: 1;
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .lv-verify-card {
+    padding: 24px 18px;
+    margin: 20px auto;
+  }
+  .lv-otp-digits {
+    gap: 6px;
+  }
+  .lv-otp-digit {
+    height: 44px;
+    font-size: 1.1rem;
+    border-radius: 10px;
+  }
+  .lv-input-action-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
