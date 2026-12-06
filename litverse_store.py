@@ -1,4 +1,4 @@
-"""Storage, fallback SQLite persistence, and document format extractors (EPUB/CBZ) for LitVerse."""
+"""Storage, fallback SQLite persistence, and document format extractors (EPUB/CBZ) for Qelivra."""
 
 import html
 import io
@@ -75,7 +75,7 @@ def clear_remote_table_cache(supabase=None, table_name=None):
 
 
 def get_local_conn(local_db_path):
-    """Return a SQLite connection with all LitVerse fallback feature tables ensured."""
+    """Return a SQLite connection with all Qelivra fallback feature tables ensured."""
     conn = sqlite3.connect(local_db_path)
     conn.row_factory = sqlite3.Row
     conn.executescript(

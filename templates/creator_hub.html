@@ -2,7 +2,7 @@
 <html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <head>
     {% include '_head_assets.html' %}
-    <title>Independent Creator Hub | LitVerse</title>
+    <title>Independent Creator Hub | Qelivra</title>
   </head>
   <body data-logged-in="true">
     {% include '_nav.html' %}
@@ -20,7 +20,7 @@
       <section class="lv-page-header">
         <div>
           <span class="hero-badge">✦ Independent Publishing</span>
-          <h1>LitVerse Creator Hub</h1>
+          <h1>Qelivra Creator Hub</h1>
           <p class="meta">Publish original books, webtoons, manga, comics, poetry, and academic guides to global readers.</p>
         </div>
         {% if creator %}
@@ -194,7 +194,7 @@
         <section class="panel active" style="max-width: 720px; margin: 0 auto;">
           <div class="panel-inner">
             <h2>Apply to Publish as an Independent Creator</h2>
-            <p class="meta" style="margin-bottom: 18px;">Only original works or properly licensed publications may be published on LitVerse.</p>
+            <p class="meta" style="margin-bottom: 18px;">Only original works or properly licensed publications may be published on Qelivra.</p>
             <form method="post" action="{{ url_for('creator_apply') }}" class="stacked-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <div class="details-grid">

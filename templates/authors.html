@@ -2,7 +2,7 @@
 <html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <head>
     {% include '_head_assets.html' %}
-    <title>Authors &amp; Independent Creators | LitVerse</title>
+    <title>Authors &amp; Independent Creators | Qelivra</title>
   </head>
   <body data-logged-in="{{ 'true' if logged_in else 'false' }}">
     {% include '_nav.html' %}
@@ -42,7 +42,7 @@
                       <p class="author-meta-line">{{ c.get('languages') or 'English' }} • {{ follower_counts.get(c['pen_name'], 0) }} followers</p>
                     </div>
                   </div>
-                  <p class="author-bio-text">{{ (c.get('bio') or 'Independent creator on LitVerse.')[:180] }}</p>
+                  <p class="author-bio-text">{{ (c.get('bio') or 'Independent creator on Qelivra.')[:180] }}</p>
                   <div class="button-row">
                     <a href="{{ url_for('creator_profile_page', creator_id=c['id']) }}" class="secondary-button small">View Profile</a>
                     {% if logged_in %}
@@ -78,7 +78,7 @@
                       <p class="author-meta-line">{{ author['books']|length }} {{ 'work' if author['books']|length == 1 else 'works' }} • {{ author['total_downloads'] }} downloads • {{ follower_counts.get(author['name'], 0) }} followers</p>
                     </div>
                   </div>
-                  <p class="author-bio-text">{{ author['bio'] or 'Featured author in the LitVerse collection.' }}</p>
+                  <p class="author-bio-text">{{ author['bio'] or 'Featured author in the Qelivra collection.' }}</p>
                   <div class="author-books-chips">
                     {% for b in author['books'][:5] %}
                       <a href="{{ url_for('book_details', book_id=b['id']) }}" class="author-book-chip">📖 {{ b['title'] }}</a>

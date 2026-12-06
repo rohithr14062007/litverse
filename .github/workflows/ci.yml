@@ -1,4 +1,4 @@
-name: LitVerse CI
+name: Qelivra CI
 
 on:
   push:

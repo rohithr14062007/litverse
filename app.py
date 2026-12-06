@@ -131,7 +131,7 @@ app.config.update(
     WTF_CSRF_ENABLED=True,
 )
 
-SITE_NAME = "LitVerse"
+SITE_NAME = "Qelivra"
 _rate_buckets = defaultdict(deque)
 _rate_lock = Lock()
 _meta_lock = Lock()
@@ -1187,7 +1187,7 @@ def home():
     user = get_user_by_id(session.get("user_id"))
     if user and user.get("is_suspended"):
         session.clear()
-        flash("Your account has been suspended. Please contact the LitVerse administrator.", "error")
+        flash("Your account has been suspended. Please contact the Qelivra administrator.", "error")
         user = None
     if user and user.get("is_admin"):
         return redirect(url_for("admin_dashboard"))
@@ -1331,7 +1331,7 @@ def high_rated_page():
 
 
 def _reset_serializer():
-    return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="litverse-password-reset")
+    return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="qelivra-password-reset")
 
 
 def send_password_reset_email(to_email, username, reset_url):
@@ -1344,12 +1344,12 @@ def send_password_reset_email(to_email, username, reset_url):
     smtp_from = (os.environ.get("SMTP_FROM") or smtp_user or "no-reply@litverse.local").strip()
 
     msg = EmailMessage()
-    msg["Subject"] = "LitVerse Password Reset"
+    msg["Subject"] = "Qelivra Password Reset"
     msg["From"] = smtp_from
     msg["To"] = to_email
     msg.set_content(
         f"Hello {username},\n\n"
-        "A password reset was requested for your LitVerse account.\n"
+        "A password reset was requested for your Qelivra account.\n"
         f"Click the link below within 30 minutes to set a new password:\n\n{reset_url}\n\n"
         "If you did not request this, you can safely ignore this email.\n"
     )
@@ -1382,7 +1382,7 @@ def forgot_password():
     smtp_configured = bool((os.environ.get("SMTP_HOST") or "").strip())
     if not smtp_configured:
         flash(
-            "Self-service email reset is not configured yet. Please contact your LitVerse administrator to reset your password.",
+            "Self-service email reset is not configured yet. Please contact your Qelivra administrator to reset your password.",
             "info",
         )
         return redirect(url_for("home", section="auth"))
@@ -1743,7 +1743,7 @@ def register():
     session["logged_in"] = True
     session["is_admin"] = bool(user.get("is_admin"))
     session["email_verified"] = True
-    flash("Email verified! Registration successful. Welcome to LitVerse.", "success")
+    flash("Email verified! Registration successful. Welcome to Qelivra.", "success")
     return redirect(url_for("discover_page"))
 
 
@@ -2638,7 +2638,7 @@ def preview_book(book_id):
 @app.route("/read/<int:book_id>")
 def read_book(book_id):
     if not session.get("user_id"):
-        flash("Please log in to open the LitVerse Reader.", "error")
+        flash("Please log in to open the Qelivra Reader.", "error")
         return redirect(url_for("home", section="auth"))
     book = get_book_by_id(book_id)
     if not book:
@@ -3050,7 +3050,7 @@ def export_students():
             e.get("student_id"),
             e.get("role"),
         ])
-    return send_file(io.BytesIO(si.getvalue().encode("utf-8")), mimetype="text/csv", as_attachment=True, download_name="litverse_passes.csv")
+    return send_file(io.BytesIO(si.getvalue().encode("utf-8")), mimetype="text/csv", as_attachment=True, download_name="qelivra_passes.csv")
 
 
 @app.route("/admin/export/downloads")
@@ -3173,7 +3173,7 @@ def _load_book_bytes(book_data):
     return download_storage_file(book_data["filename"])
 
 
-def _require_reader_login(message="Please log in to access LitVerse."):
+def _require_reader_login(message="Please log in to access Qelivra."):
     uid = session.get("user_id")
     if not uid:
         flash(message, "error")
@@ -3535,7 +3535,7 @@ def creator_avatar(creator_id):
 def creator_hub_page():
     uid = session.get("user_id")
     if not uid:
-        flash("Please log in to access the LitVerse Creator Hub.", "error")
+        flash("Please log in to access the Qelivra Creator Hub.", "error")
         return redirect(url_for("home", section="auth"))
     user = get_user_by_id(uid)
     creator = lv_svc.get_creator_by_user(supabase, LOCAL_DB_PATH, uid)
@@ -3811,7 +3811,7 @@ def report_book_content(book_id):
         flash("Please specify a reason.", "error")
         return redirect(url_for("book_details", book_id=book_id))
     lv_svc.submit_content_report(supabase, LOCAL_DB_PATH, uid, session.get("username", "Reader"), "book", book_id, reason, details)
-    flash("Thank you. Your report has been sent to the LitVerse moderation team.", "success")
+    flash("Thank you. Your report has been sent to the Qelivra moderation team.", "success")
     return redirect(url_for("book_details", book_id=book_id))
 
 
@@ -3971,7 +3971,7 @@ def admin_book_approval(book_id):
                 LOCAL_DB_PATH,
                 book["uploaded_by"],
                 f"Publication {status.title()}",
-                f"'{book['title']}' has been {status} by LitVerse moderation.",
+                f"'{book['title']}' has been {status} by Qelivra moderation.",
                 link=url_for("book_details", book_id=book_id) if status == "approved" else "/creator-hub",
             )
         flash(f"Publication '{book['title']}' marked as {status}.", "success")
@@ -4148,7 +4148,7 @@ def sitemap_xml():
 
 @app.errorhandler(404)
 def not_found_error(err):
-    return render_template("error.html", code=404, title="Page Not Found", message="The page or book you requested could not be found in LitVerse."), 404
+    return render_template("error.html", code=404, title="Page Not Found", message="The page or book you requested could not be found in Qelivra."), 404
 
 
 @app.errorhandler(500)
@@ -4174,4 +4174,4 @@ def health_check():
 if __name__ == "__main__":
     init_db()
     port = int(os.environ.get("PORT", 2111))
-    app.run(debug=False, host="0.0.0.0", port=port)
+    app.run(debug=False, host="0.0.0.0", port=port)

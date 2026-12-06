@@ -2,7 +2,7 @@
 <html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <head>
     {% include '_head_assets.html' %}
-    <title>{{ creator['pen_name'] }} | LitVerse Creator</title>
+    <title>{{ creator['pen_name'] }} | Qelivra Creator</title>
   </head>
   <body data-logged-in="{{ 'true' if logged_in else 'false' }}">
     {% include '_nav.html' %}
@@ -21,7 +21,7 @@
                 {% if creator.get('is_verified') %}<span class="role-badge user">✓ Verified Creator</span>{% endif %}
               </div>
               <p class="profile-summary-sub">Languages: {{ creator.get('languages') or 'English' }} • {{ follower_count }} followers • {{ books|length }} published works</p>
-              <p style="margin-top: 8px; line-height: 1.6;">{{ creator.get('bio') or 'Independent creator publishing on LitVerse.' }}</p>
+              <p style="margin-top: 8px; line-height: 1.6;">{{ creator.get('bio') or 'Independent creator publishing on Qelivra.' }}</p>
               <div class="button-row" style="margin-top: 10px;">
                 {% if creator.get('website_url') %}
                   <a href="{{ creator['website_url'] }}" target="_blank" rel="noopener noreferrer" class="ghost-button small">🌐 Website</a>

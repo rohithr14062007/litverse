@@ -1,6 +1,6 @@
-"""Domain constants, multilingual catalog metadata, UI translations, and shelf/recommendation builders for LitVerse."""
+"""Domain constants, multilingual catalog metadata, UI translations, and shelf/recommendation builders for Qelivra."""
 
-BRAND_NAME = "LitVerse"
+BRAND_NAME = "Qelivra"
 BRAND_TAGLINE = "One World. Millions of Stories."
 
 DEFAULT_LANGUAGES = [
@@ -158,7 +158,7 @@ UI_TRANSLATIONS = {
         "nav_creator_hub": "Creator Hub",
         "search_placeholder": "Search title, author, ISBN, tags, language...",
         "hero_cta_explore": "Explore Catalog",
-        "hero_cta_join": "Join LitVerse Free",
+        "hero_cta_join": "Join Qelivra Free",
         "read_now": "Read Now",
         "download": "Download",
         "view_all": "View All",
@@ -253,7 +253,7 @@ UI_TRANSLATIONS = {
         "nav_creator_hub": "Espace Créateur",
         "search_placeholder": "Rechercher titre, auteur, ISBN, langue...",
         "hero_cta_explore": "Explorer le Catalogue",
-        "hero_cta_join": "Rejoindre LitVerse",
+        "hero_cta_join": "Rejoindre Qelivra",
         "read_now": "Lire",
         "download": "Télécharger",
         "view_all": "Voir Tout",
@@ -387,7 +387,7 @@ def _is_manga_family(book, sub_filter=None):
 
 
 def build_homepage_shelves(books, user_states=None, downloaded_ids=None, preferred_languages=None, recent_download_counts=None):
-    """Build the 15 dynamic LitVerse discovery shelves strictly from real database records."""
+    """Build the 15 dynamic Qelivra discovery shelves strictly from real database records."""
     user_states = user_states or {"bookmarks": [], "statuses": {}, "progress": {}}
     statuses = user_states.get("statuses", {})
     progress = user_states.get("progress", {})
@@ -461,7 +461,7 @@ def build_homepage_shelves(books, user_states=None, downloaded_ids=None, preferr
     return [
         {"key": "continue-reading", "title": "Continue Reading", "subtitle": "Pick up right where you left off", "books": continue_reading, "filter_url": "/my-library?tab=reading", "requires_auth": True},
         {"key": "recommended", "title": "Recommended For You", "subtitle": "Matched to your languages, categories, and reading history", "books": recommended, "filter_url": "/discover?sort=rating"},
-        {"key": "trending-week", "title": "Trending This Week", "subtitle": "Fastest rising titles across LitVerse readers", "books": trending_week, "filter_url": "/discover?sort=downloads"},
+        {"key": "trending-week", "title": "Trending This Week", "subtitle": "Fastest rising titles across Qelivra readers", "books": trending_week, "filter_url": "/discover?sort=downloads"},
         {"key": "popular", "title": "Popular Books", "subtitle": "Most downloaded and reviewed across the library", "books": popular_books, "filter_url": "/discover?sort=downloads"},
         {"key": "new-arrivals", "title": "New Arrivals", "subtitle": "Freshly published editions and new uploads", "books": new_arrivals, "filter_url": "/discover?sort=recent"},
         {"key": "recently-added", "title": "Recently Added", "subtitle": "Latest additions to the catalog", "books": recently_added, "filter_url": "/discover?sort=recent"},

@@ -1,4 +1,4 @@
-"""Database services for LitVerse with Supabase primary storage and SQLite fallback."""
+"""Database services for Qelivra with Supabase primary storage and SQLite fallback."""
 
 import time
 from threading import Lock
@@ -818,7 +818,7 @@ def review_creator_application(supabase, local_db_path, app_id, action, reviewer
             local_db_path,
             row["user_id"],
             "Creator Application Approved",
-            f"Welcome to the LitVerse Creator Hub, {row['pen_name']}! You can now publish original works.",
+            f"Welcome to the Qelivra Creator Hub, {row['pen_name']}! You can now publish original works.",
             link="/creator-hub",
         )
     elif row and status == "rejected":

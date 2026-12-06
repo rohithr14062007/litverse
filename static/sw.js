@@ -1,7 +1,7 @@
-const CACHE_NAME = 'litverse-v25';
+const CACHE_NAME = 'qelivra-v26';
 const ASSETS_TO_CACHE = [
-  '/static/style.css?v=36',
-  '/static/script.js?v=36',
+  '/static/style.css?v=37',
+  '/static/script.js?v=37',
   '/static/manifest.json',
   '/static/icon-192.png',
   '/static/icon-512.png'

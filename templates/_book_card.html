@@ -14,7 +14,7 @@
         {% else %}
           <div class="book-cover-art cover-theme-{{ (book['id'] or 0) % 5 }}">
             <span class="cover-spine"></span>
-            <span class="cover-edition">{{ book.get('book_type') or book.get('category_name') or 'LitVerse' }}</span>
+            <span class="cover-edition">{{ book.get('book_type') or book.get('category_name') or 'Qelivra' }}</span>
             <strong class="cover-title">{{ book['title'] }}</strong>
             <span class="cover-author">{{ book.get('author') or 'Unknown Author' }}</span>
           </div>

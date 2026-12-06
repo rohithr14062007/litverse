@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "LitVerse",
-  "short_name": "LitVerse",
-  "description": "LitVerse Global Digital Library & In-Browser Reader Studio",
+  "name": "Qelivra",
+  "short_name": "Qelivra",
+  "description": "Qelivra Global Digital Library & In-Browser Reader Studio",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

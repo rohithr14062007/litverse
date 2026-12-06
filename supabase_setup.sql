@@ -1,4 +1,4 @@
--- LitVerse International Multilingual Digital Library Schema
+-- Qelivra International Multilingual Digital Library Schema
 -- Backward-compatible migration: safe to run on existing databases (IF NOT EXISTS / ADD COLUMN IF NOT EXISTS).
 -- Run in Supabase SQL Editor: https://supabase.com/dashboard -> SQL Editor
 

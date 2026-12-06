@@ -2,12 +2,12 @@
 <html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <head>
     {% include '_head_assets.html' %}
-    <meta name="description" content="LitVerse — One World. Millions of Stories. International multilingual digital library for textbooks, novels, manga, manhwa, and independent creators." />
-    <meta property="og:title" content="LitVerse | One World. Millions of Stories." />
+    <meta name="description" content="Qelivra — One World. Millions of Stories. International multilingual digital library for textbooks, novels, manga, manhwa, and independent creators." />
+    <meta property="og:title" content="Qelivra | One World. Millions of Stories." />
     <meta property="og:description" content="Discover, read, and publish books, textbooks, manga, and stories across 15+ world languages." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="{{ url_for('static', filename='icon-512.png', _external=True) }}" />
-    <title>LitVerse — One World. Millions of Stories.</title>
+    <title>Qelivra — One World. Millions of Stories.</title>
   </head>
   <body class="{% if logged_in %}logged-in{% endif %} {% if owner_logged %}owner-logged{% endif %}"
         data-default-section="{{ default_section }}"
@@ -37,7 +37,7 @@
 
               <div id="auth-sub-login" class="auth-sub-panel active">
                 <div class="auth-box-header">
-                  <h2>Welcome Back to LitVerse</h2>
+                  <h2>Welcome Back to Qelivra</h2>
                   <p class="auth-box-subtitle">Sign in to read online, sync shelves, and publish stories</p>
                 </div>
                 <form method="post" action="{{ url_for('login') }}" class="stacked-form" id="login-main-form">
@@ -76,7 +76,7 @@
                 </form>
                 <div class="auth-extra-links" style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px;">
                   <p class="auth-switch-text" style="margin: 0;">
-                    New to LitVerse? <button type="button" class="text-link-btn" onclick="switchAuthSubTab('signup')">Create Account</button>
+                    New to Qelivra? <button type="button" class="text-link-btn" onclick="switchAuthSubTab('signup')">Create Account</button>
                   </p>
                   <button type="button" class="text-link-btn" onclick="openForgotPasswordModal()">Forgot Password?</button>
                 </div>
@@ -84,7 +84,7 @@
 
               <div id="auth-sub-signup" class="auth-sub-panel" style="display: none;">
                 <div class="auth-box-header">
-                  <h2>Create Your LitVerse Account</h2>
+                  <h2>Create Your Qelivra Account</h2>
                   <p class="auth-box-subtitle">Access global literature, personal shelves, Reader Studio &amp; Creator Hub</p>
                 </div>
                 <form method="post" action="{{ url_for('register') }}" class="stacked-form" id="signup-main-form">
@@ -166,7 +166,7 @@
                     <a href="{{ url_for('my_library_page') }}" class="secondary-button">My Bookshelf</a>
                     <a href="{{ url_for('creator_hub_page') }}" class="ghost-button">Creator Hub</a>
                   {% else %}
-                    <button type="button" class="primary-button" onclick="requireLoginPrompt(event, 'Please sign in to explore LitVerse.')">Explore Library</button>
+                    <button type="button" class="primary-button" onclick="requireLoginPrompt(event, 'Please sign in to explore Qelivra.')">Explore Library</button>
                     <button type="button" class="secondary-button" onclick="showSection('signup')">{{ ui['hero_cta_join'] }}</button>
                     <button type="button" class="ghost-button" onclick="showSection('login')">Sign In</button>
                   {% endif %}
@@ -271,7 +271,7 @@
           </div>
 
           <!-- Classic Library Highlights (Restored & Upgraded) -->
-          <section class="lv-pillars-grid" aria-label="LitVerse core highlights">
+          <section class="lv-pillars-grid" aria-label="Qelivra core highlights">
             <a href="{{ url_for('discover_page') if logged_in else url_for('home', section='auth') }}" class="feature-card" style="text-decoration: none; color: inherit;" {% if not logged_in %}onclick="return requireLoginPrompt(event, 'Please sign in to browse the library catalog.')"{% endif %}>
               <div class="feature-icon">📚</div>
               <h3>Curated Library Catalog</h3>
@@ -460,7 +460,7 @@
               <div>
                 <span class="lv-band-kicker">Original Voices</span>
                 <h2>Independent Creators</h2>
-                <p>Discover self-published authors, illustrators, and storytellers publishing directly to LitVerse.</p>
+                <p>Discover self-published authors, illustrators, and storytellers publishing directly to Qelivra.</p>
               </div>
               <div class="button-row">
                 <a href="{{ url_for('authors_page') }}" class="ghost-button small">Creator Directory →</a>
@@ -520,7 +520,7 @@
               <div>
                 <span class="lv-band-kicker">Complete Index</span>
                 <h2>Catalog Archive</h2>
-                <p>Filter, sort, and bookmark across every approved work in LitVerse.</p>
+                <p>Filter, sort, and bookmark across every approved work in Qelivra.</p>
               </div>
               <span class="section-badge" id="book-count-badge">{{ books|length }} titles</span>
             </div>
@@ -637,7 +637,7 @@
                   </div>
                   <div class="button-row" style="margin-left: auto;">
                     <a href="{{ url_for('settings_page') }}" class="secondary-button small">⚙️ Settings</a>
-                    <button type="button" class="primary-button small" onclick="openIdCardModal('{{ v_name }}', '{{ student_entry['student_no'] if student_entry else '784912' }}', '{{ (student_entry['institution_name'] if student_entry else '') or 'LitVerse Digital Library' }}', '{{ (student_entry['phone1'] if student_entry else '') or (current_user['phone'] or '—') }}')">🪪 View Digital Pass</button>
+                    <button type="button" class="primary-button small" onclick="openIdCardModal('{{ v_name }}', '{{ student_entry['student_no'] if student_entry else '784912' }}', '{{ (student_entry['institution_name'] if student_entry else '') or 'Qelivra Digital Library' }}', '{{ (student_entry['phone1'] if student_entry else '') or (current_user['phone'] or '—') }}')">🪪 View Digital Pass</button>
                   </div>
                 </div>
               {% endif %}

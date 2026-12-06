@@ -71,7 +71,7 @@ function requireLoginPrompt(event, message) {
     return true;
   }
   if (event) event.preventDefault();
-  const msg = message || 'Please sign in to access LitVerse.';
+  const msg = message || 'Please sign in to access Qelivra.';
   if (document.getElementById('auth')) {
     showSection('login');
     showToast(msg);
@@ -87,7 +87,7 @@ function handleProtectedSearchSubmit(event) {
   if (document.body.dataset.loggedIn === 'true') {
     return true;
   }
-  return requireLoginPrompt(event, 'Please sign in to search LitVerse.');
+  return requireLoginPrompt(event, 'Please sign in to search Qelivra.');
 }
 
 function refreshDownloadsPanel() {
@@ -161,11 +161,11 @@ function getCsrfToken() {
 
 function shareBook(bookId, title) {
   const url = `${window.location.origin}/book/${bookId}`;
-  const shareTitle = title || 'LitVerse';
+  const shareTitle = title || 'Qelivra';
   if (navigator.share) {
     navigator.share({
       title: shareTitle,
-      text: `Check out "${shareTitle}" on LitVerse:`,
+      text: `Check out "${shareTitle}" on Qelivra:`,
       url: url,
     }).catch(() => {});
   } else if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -751,14 +751,14 @@ document.addEventListener('DOMContentLoaded', () => {
     globalSearchInput.addEventListener('click', (evt) => {
       if (document.body.dataset.loggedIn !== 'true') {
         globalSearchInput.blur();
-        requireLoginPrompt(evt, 'Please sign in to search LitVerse.');
+        requireLoginPrompt(evt, 'Please sign in to search Qelivra.');
       }
     });
     globalSearchInput.addEventListener('input', (evt) => {
       if (document.body.dataset.loggedIn !== 'true') {
         globalSearchInput.value = '';
         globalSearchInput.blur();
-        requireLoginPrompt(evt, 'Please sign in to search LitVerse.');
+        requireLoginPrompt(evt, 'Please sign in to search Qelivra.');
         return;
       }
       clearTimeout(suggestTimer);
@@ -1195,7 +1195,7 @@ async function triggerAppInstall() {
       await deferredPrompt.prompt();
       const choiceResult = await deferredPrompt.userChoice;
       if (choiceResult.outcome === 'accepted') {
-        console.log('User installed LitVerse app');
+        console.log('User installed Qelivra app');
       }
       deferredPrompt = null;
       syncInstallButtonState();

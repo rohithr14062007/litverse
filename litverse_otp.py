@@ -1,4 +1,4 @@
-"""Email OTP challenge generation, storage, and SMTP delivery (with dev preview fallback) for LitVerse."""
+"""Email OTP challenge generation, storage, and SMTP delivery (with dev preview fallback) for Qelivra."""
 
 import hashlib
 import hmac
@@ -85,11 +85,11 @@ def _deliver_email_otp(to_email, code, purpose):
     }
     label = purpose_labels.get(purpose, "Account Verification")
     msg = EmailMessage()
-    msg["Subject"] = f"LitVerse {label} OTP: {code}"
+    msg["Subject"] = f"Qelivra {label} OTP: {code}"
     msg["From"] = smtp_from
     msg["To"] = to_email
     msg.set_content(
-        f"Your LitVerse {label} verification code is: {code}\n\n"
+        f"Your Qelivra {label} verification code is: {code}\n\n"
         "This code expires in 10 minutes. Never share your OTP with anyone."
     )
     if smtp_port == 465:

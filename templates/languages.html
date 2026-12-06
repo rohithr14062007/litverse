@@ -2,7 +2,7 @@
 <html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <head>
     {% include '_head_assets.html' %}
-    <title>Multilingual Library | LitVerse</title>
+    <title>Multilingual Library | Qelivra</title>
   </head>
   <body data-logged-in="{{ 'true' if logged_in else 'false' }}" data-user-states='{{ (user_states or {"bookmarks": [], "statuses": {}, "progress": {}}) | tojson }}'>
     {% include '_nav.html' %}

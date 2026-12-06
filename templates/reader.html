@@ -2,7 +2,7 @@
 <html lang="{{ ui_lang or 'en' }}">
   <head>
     {% include '_head_assets.html' %}
-    <title>{{ book['title'] }} | LitVerse Reader Studio</title>
+    <title>{{ book['title'] }} | Qelivra Reader Studio</title>
   </head>
   <body class="reader-studio-body"
         data-logged-in="true"
@@ -70,7 +70,7 @@
           <iframe
             id="reader-frame"
             src="{{ url_for('preview_book', book_id=book['id']) }}{% if (book_progress['last_page'] or 1) > 1 %}#page={{ book_progress['last_page'] }}{% endif %}"
-            title="LitVerse PDF Reader for {{ book['title'] }}"
+            title="Qelivra PDF Reader for {{ book['title'] }}"
           ></iframe>
         {% elif book.get('file_format') == 'epub' %}
           <div id="epub-reader-shell" class="lv-epub-shell">

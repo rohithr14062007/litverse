@@ -3,14 +3,14 @@
   <head>
     {% include '_head_assets.html' %}
     <meta name="description" content="{{ (book['description'] or book['title'])[:155] }}" />
-    <meta property="og:title" content="{{ book['title'] }} | LitVerse" />
-    <meta property="og:description" content="{{ (book['description'] or ('Read ' ~ book['title'] ~ ' on LitVerse'))[:180] }}" />
+    <meta property="og:title" content="{{ book['title'] }} | Qelivra" />
+    <meta property="og:description" content="{{ (book['description'] or ('Read ' ~ book['title'] ~ ' on Qelivra'))[:180] }}" />
     <meta property="og:type" content="book" />
     <meta property="og:url" content="{{ url_for('book_details', book_id=book['id'], _external=True) }}" />
     {% if book['has_cover'] %}
       <meta property="og:image" content="{{ url_for('book_cover', book_id=book['id'], _external=True) }}" />
     {% endif %}
-    <title>{{ book['title'] }} | LitVerse</title>
+    <title>{{ book['title'] }} | Qelivra</title>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -155,7 +155,7 @@
               <p class="author-meta-line">{{ author_follower_count }} followers • Author of {{ book['title'] }}</p>
             </div>
           </div>
-          <p class="author-bio-text">{{ book['about_author'] or (creator_profile['bio'] if creator_profile else '') or ((book['author'] or 'This author') ~ ' contributed "' ~ book['title'] ~ '" to LitVerse.') }}</p>
+          <p class="author-bio-text">{{ book['about_author'] or (creator_profile['bio'] if creator_profile else '') or ((book['author'] or 'This author') ~ ' contributed "' ~ book['title'] ~ '" to Qelivra.') }}</p>
           {% if author_books %}
             <div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--stroke);">
               <p class="detail-label" style="margin-bottom: 10px;">More Works by {{ book['author'] }}</p>

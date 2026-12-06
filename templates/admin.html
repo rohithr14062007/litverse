@@ -2,7 +2,7 @@
 <html lang="{{ ui_lang or 'en' }}" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <head>
     {% include '_head_assets.html' %}
-    <title>Admin Dashboard | LitVerse</title>
+    <title>Admin Dashboard | Qelivra</title>
   </head>
   <body data-logged-in="true">
     {% include '_nav.html' %}
@@ -19,7 +19,7 @@
 
       {% if needs_schema_migration %}
         <div class="flash info" id="admin-migration-notice" style="margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-          <span>Database migration notice: Extended LitVerse tables (subcategories, languages, creators, shelves, reports) are currently using local fallback. Run the updated <code>supabase_setup.sql</code> in Supabase SQL Editor for full cloud persistence.</span>
+          <span>Database migration notice: Extended Qelivra tables (subcategories, languages, creators, shelves, reports) are currently using local fallback. Run the updated <code>supabase_setup.sql</code> in Supabase SQL Editor for full cloud persistence.</span>
           <button type="button" class="ghost-button small" onclick="dismissAdminMigrationNotice()" aria-label="Dismiss notice">✕</button>
         </div>
       {% endif %}
@@ -27,7 +27,7 @@
       <section class="lv-page-header">
         <div>
           <span class="hero-badge">🛡️ Administration &amp; Moderation</span>
-          <h1>LitVerse Control Center</h1>
+          <h1>Qelivra Control Center</h1>
           <p class="meta">Manage publications, creators, taxonomy, world languages, reports, and users.</p>
         </div>
         <div class="button-row">

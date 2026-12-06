@@ -1,10 +1,10 @@
 <header class="lv-navbar" role="banner" {% if ui_lang == 'ar' %}dir="rtl"{% endif %}>
   <div class="lv-navbar-inner">
     <div class="lv-nav-left">
-      <a href="{{ url_for('admin_dashboard') if session.get('is_admin') else (url_for('discover_page') if session.get('user_id') else url_for('home')) }}" class="lv-brand" aria-label="LitVerse">
-        <span class="lv-brand-emblem">LV</span>
+      <a href="{{ url_for('admin_dashboard') if session.get('is_admin') else (url_for('discover_page') if session.get('user_id') else url_for('home')) }}" class="lv-brand" aria-label="Qelivra">
+        <span class="lv-brand-emblem">QL</span>
         <span class="lv-brand-text">
-          <strong>LitVerse</strong>
+          <strong>Qelivra</strong>
           <small>{{ brand_tagline }}</small>
         </span>
       </a>
@@ -37,7 +37,7 @@
 
     <div class="lv-nav-right">
       <form action="{{ url_for('discover_page') }}" method="get" class="lv-search-wrap" id="global-search-form" role="search" onsubmit="return handleProtectedSearchSubmit(event)">
-        <input type="search" name="q" id="global-search-input" value="{{ request.args.get('q', '') }}" placeholder="{{ ui['search_placeholder'] }}" autocomplete="off" aria-label="Search LitVerse" />
+        <input type="search" name="q" id="global-search-input" value="{{ request.args.get('q', '') }}" placeholder="{{ ui['search_placeholder'] }}" autocomplete="off" aria-label="Search Qelivra" />
         <div id="global-search-suggest" class="lv-search-suggest hidden" role="listbox"></div>
       </form>
 
@@ -76,7 +76,7 @@
         </div>
 
         <a href="{{ url_for('settings_page') }}" class="profile-pill-link" title="Profile &amp; Settings">
-          <span class="mini-avatar">{{ (session.get('username') or 'LV')[:2]|upper }}</span>
+          <span class="mini-avatar">{{ (session.get('username') or 'QL')[:2]|upper }}</span>
           <span class="hide-sm">{{ session.get('username') }}</span>
         </a>
         <a href="{{ url_for('logout') }}" class="ghost-button small">Log out</a>

@@ -233,7 +233,7 @@ def _build_sample_epub():
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
         zf.writestr("OEBPS/content.opf", '<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>')
-        zf.writestr("OEBPS/ch1.xhtml", "<html><head><title>Ch 1</title></head><body><h1>Chapter One</h1><p>Welcome to LitVerse EPUB Reader.</p><script>alert(1)</script></body></html>")
+        zf.writestr("OEBPS/ch1.xhtml", "<html><head><title>Ch 1</title></head><body><h1>Chapter One</h1><p>Welcome to Qelivra EPUB Reader.</p><script>alert(1)</script></body></html>")
     return buf.getvalue()
 
 
@@ -247,7 +247,7 @@ def _build_sample_cbz():
     return buf.getvalue()
 
 
-class LitVerseAppTests(unittest.TestCase):
+class QelivraAppTests(unittest.TestCase):
     def setUp(self):
         self.tmp_dir = tempfile.TemporaryDirectory()
         self.orig_supabase = litverse_app.supabase
@@ -304,7 +304,7 @@ class LitVerseAppTests(unittest.TestCase):
     def test_home_branding_tagline_shelves_and_security_headers(self):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn(b"LitVerse", resp.data)
+        self.assertIn(b"Qelivra", resp.data)
         self.assertIn(b"One World. Millions of Stories.", resp.data)
         self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
         self.assertEqual(resp.headers.get("X-Frame-Options"), "SAMEORIGIN")
@@ -569,7 +569,7 @@ class LitVerseAppTests(unittest.TestCase):
                 "csrf_token": csrf,
                 "name": "Bob Tester",
                 "email": "bob@example.org",
-                "institution_name": "LitVerse Academy",
+                "institution_name": "Qelivra Academy",
                 "phone1": "+91 98765 43210",
                 "address": "12 Library Lane",
                 "email_otp": "111111",
@@ -588,7 +588,7 @@ class LitVerseAppTests(unittest.TestCase):
                 "csrf_token": csrf,
                 "name": "Bob Tester",
                 "email": "bob@example.org",
-                "institution_name": "LitVerse Academy",
+                "institution_name": "Qelivra Academy",
                 "phone1": "+91 98765 43210",
                 "address": "12 Library Lane",
                 "email_otp": v_otps["email"]["preview_code"],
@@ -657,7 +657,7 @@ class LitVerseAppTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(logged.status_code, 200)
-        self.assertIn(b"Discover Catalog | LitVerse", logged.data)
+        self.assertIn(b"Discover Catalog | Qelivra", logged.data)
         self.assertIn(b'data-logged-in="true"', logged.data)
         self.assertEqual(self.client.get("/discover").status_code, 200)
 
@@ -685,7 +685,7 @@ class LitVerseAppTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(v_reg.status_code, 200)
-        self.assertIn(b"Discover Catalog | LitVerse", v_reg.data)
+        self.assertIn(b"Discover Catalog | Qelivra", v_reg.data)
 
 
 if __name__ == "__main__":

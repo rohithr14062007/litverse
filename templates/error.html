@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <title>{{ code }} — {{ title }} | LitVerse</title>
+    <title>{{ code }} — {{ title }} | Qelivra</title>
     {% include '_head_assets.html' %}
   </head>
   <body>
     <div class="page-shell detail-shell" style="max-width: 640px;">
       <header class="topbar">
         <div class="brand-block" onclick="window.location.href='{{ url_for('home') }}'" style="cursor: pointer;">
-          <div class="brand-mark">LV</div>
+          <div class="brand-mark">QL</div>
           <div>
             <p class="eyebrow">Digital Library</p>
-            <h1>LitVerse</h1>
+            <h1>Qelivra</h1>
           </div>
         </div>
       </header>
@@ -20,7 +20,7 @@
           <span class="section-badge" style="margin-bottom: 14px;">HTTP {{ code }}</span>
           <h2 style="font-size: 2rem; margin: 10px 0;">{{ title }}</h2>
           <p class="meta" style="max-width: 460px; margin: 0 auto 24px;">{{ message }}</p>
-          <a href="{{ url_for('home') }}" class="primary-button">← Return to LitVerse Home</a>
+          <a href="{{ url_for('home') }}" class="primary-button">← Return to Qelivra Home</a>
         </div>
       </main>
       {% include '_footer.html' %}
